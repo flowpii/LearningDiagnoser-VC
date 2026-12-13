@@ -12,3 +12,7 @@ dist/
 
 # IDE
 .idea/
+
+# 本地凭据，绝不入库
+.env
+.env.*
