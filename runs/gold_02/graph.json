@@ -1,0 +1,142 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "召回率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "被正确召回的样本数 / 全部应召回样本数",
+          "分母是否为应召回全集"
+        ],
+        "notes": "分母是应召回全集，不是被检索到的总数"
+      },
+      "output_space": {
+        "concept": "召回率",
+        "negative": [
+          "准确率"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "准确率"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "准确率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "被正确召回的样本数 / 被检索到的样本总数",
+          "分母是否为检索结果集"
+        ],
+        "notes": "分母是实际返回的结果集"
+      },
+      "output_space": {
+        "concept": "准确率",
+        "negative": [
+          "召回率"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "召回率"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "召回率 与 准确率 的权衡关系",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "召回率",
+          "准确率",
+          "阈值/过滤严格度"
+        ],
+        "notes": "放宽阈值提升召回率通常降低准确率"
+      },
+      "output_space": {
+        "concept": "召回率与准确率的权衡",
+        "negative": []
+      },
+      "mediators": [
+        "判定阈值",
+        "过滤条件严格度",
+        "topK 大小"
+      ],
+      "relation_type": "negative",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

@@ -1,0 +1,389 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：召回阶段的判别条件",
+    "content": "若一个环节从全库（或全库分片）粗筛出候选集，用向量相似度或关键词匹配等低成本手段保证高召回、低精度，且输出的是未排序或仅粗排的候选列表，就可判定它属于召回阶段；反之，若输入已是小规模候选集、以精细特征做逐条打分排序，则不属于召回阶段。",
+    "align": {},
+    "causal": {
+      "cause": "该环节承担全库粗筛、以高召回低精度方式产出未排序候选列表",
+      "effect": "因此可作为判别依据，归入召回阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：双塔向量粗筛出万级候选",
+    "content": "某短视频应用在用户打开首页时，先用双塔向量模型对全库数千万条视频做内积计算，按相似度取回约一万条候选视频，此时只保证相关视频不被漏掉，并不判断哪条排第一，这一现象因从全库粗筛出未排序候选列表、符合高召回低精度的判据，归入召回阶段。",
+    "align": {},
+    "causal": {
+      "cause": "从全库粗筛出万级未排序候选列表，只求高召回不判优劣",
+      "effect": "归入召回阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：从全库粗筛出候选集",
+    "content": "某视频平台在用户发起搜索时，先用双塔向量模型对全库上千万条视频做近邻检索，再叠加关键词倒排匹配，快速拉回约 500 条候选视频，输出的是一个未排序的候选列表，交给后续环节处理。这一环节从全库粗筛候选集、使用向量与关键词匹配、输出未排序候选列表，正是召回阶段。",
+    "align": {},
+    "causal": {
+      "cause": "该环节从全库粗筛候选集、使用向量与关键词匹配、输出未排序候选列表，满足召回阶段的判据",
+      "effect": "因此归入召回阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：双塔向量粗筛出候选集",
+    "content": "某短视频推荐系统在用户打开 App 时，先用双塔模型把用户向量与全库数百万条视频向量做近似最近邻检索，从全库粗筛出 500 条候选视频，输出的是一个未排序的候选列表，交给后续环节处理。这一环节属于召回阶段。",
+    "align": {},
+    "causal": {
+      "cause": "该环节从全库粗筛候选集、使用向量匹配、输出未排序候选列表，满足召回阶段的判据",
+      "effect": "因此归入召回阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：双塔向量粗筛出候选集",
+    "content": "某短视频推荐系统在用户打开 App 时，先用双塔向量模型对百万级视频库做内积近邻检索，从全库粗筛出 500 条候选视频，输出的是一个未排序的候选列表，交给后续环节处理。这一环节属于召回阶段。",
+    "align": {},
+    "causal": {
+      "cause": "该环节从全库粗筛候选集、使用向量匹配且输出未排序候选列表，满足召回阶段的判据",
+      "effect": "因此归入召回阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：对候选集做精细打分排序",
+    "content": "某搜索系统先由召回拿到 500 条候选，再用交叉编码器对每条候选逐一打分并重排，最终只保留前 10 条展示；这种对已召回候选做精细打分与重排的现象 b 不是 精排阶段。",
+    "align": {},
+    "causal": {
+      "cause": "输入已是召回后的候选集，且以精细打分重排为目标而非从全库粗筛",
+      "effect": "因此不归入召回阶段，而归入精排阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：对少量候选做精细打分",
+    "content": "某系统先由召回拿到 200 条候选，再用交叉编码器逐条精细打分并只保留前 10 条，这种对少量候选做精细打分并排序的现象不是精排阶段之外的召回阶段，而是精排阶段。",
+    "align": {},
+    "causal": {
+      "cause": "输入仅为少量候选且逐条精细打分并排序",
+      "effect": "因此不归入召回阶段，而归入精排阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：召回阶段与精排阶段的分工",
+    "content": "召回阶段从全库粗筛出未排序的候选列表，精排阶段则对少量候选做精细打分排序；前者追求高召回、低精度，后者追求高精度。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "召回阶段只做全库粗筛并输出未排序候选，精排阶段对候选精细打分",
+      "effect": "因此两者分属召回与精排两个不同阶段"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：判别最终排序结果的条件",
+    "content": "若一段输出是候选文档经过打分与重排后形成的最终得分顺序，且该顺序直接作为 TopN 列表展示给用户、不再进入后续检索环节，则可判定它属于「最终排序结果」。判别要点有三：一是它处于链路末端，二是它给出的是最终得分顺序而非未打分的候选集合，三是它直接面向用户呈现。满足这三条即可归入该概念。",
+    "align": {},
+    "causal": {
+      "cause": "输出位于检索链路末端、给出最终得分顺序并直接展示给用户",
+      "effect": "因此可作为判别依据，归入「最终排序结果」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：重排后直接展示的 Top10 列表",
+    "content": "某问答系统先用双塔召回 200 条候选，再由交叉编码器逐条打分重排，最后把得分最高的 10 条按分数从高到低直接渲染到用户界面。这个 Top10 列表就是最终排序结果：它因已由重排模型给出确定分数顺序、且直接面向用户展示，而区别于仅作为中间产物的召回候选列表，故归入「最终排序结果」。",
+    "align": {},
+    "causal": {
+      "cause": "该列表由重排模型逐条打分并确定顺序，且直接渲染给用户",
+      "effect": "因此归入「最终排序结果」，而非召回候选列表"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：重排后直接展示的 TopN 列表",
+    "content": "某电商搜索先由召回层取回 200 条候选，再经 Reranker 逐条打分并重新排序，最终把得分最高的 10 条按新顺序直接渲染到结果页展示给用户。这里的「最终排序结果」就是用户实际看到的 TopN 列表：它由重排模型输出、顺序已定、且直接面向用户呈现，而不是召回阶段那份未定序的候选集合。",
+    "align": {},
+    "causal": {
+      "cause": "候选经 Reranker 重排后形成定序的 TopN 并直接展示给用户",
+      "effect": "因此归入最终排序结果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：重排后直接展示给用户的 Top10 列表",
+    "content": "某问答系统先用检索器取回 200 条候选，再由重排模型逐条打分，按新分数从高到低截取前 10 条，直接渲染到用户界面的答案列表里。这个被展示的 Top10 得分顺序就是最终排序结果：它已确定呈现次序、不再进入后续筛选，用户看到的就是它。",
+    "align": {},
+    "causal": {
+      "cause": "候选经重排打分后按分数定序并直接展示给用户，顺序不再被后续环节改动",
+      "effect": "因此归入最终排序结果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：重排后直接展示给用户的 Top10 列表",
+    "content": "某问答系统先由召回模块取回 200 篇候选文档，再由重排模型逐篇打分，按分数从高到低截取前 10 条，并把这份 Top10 列表直接渲染到用户结果页。用户看到的这份按最终得分排序、直接展示的 Top10 列表，就是最终排序结果。",
+    "align": {},
+    "causal": {
+      "cause": "候选文档经重排模型打分后按最终得分排序，且该顺序直接展示给用户",
+      "effect": "因此归入最终排序结果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：召回候选列表不是最终排序结果",
+    "content": "某检索系统先用双塔向量召回从全库中取出 500 条候选文档，再交给后续精排模块打分；这 500 条按相似度粗排的候选文档列表只是召回候选列表，不是最终排序结果，因为它尚未经过精排打分、也未确定最终展示给用户的 TopN 顺序。",
+    "align": {},
+    "causal": {
+      "cause": "该列表仅由召回阶段按向量相似度粗排产生，未进入精排打分环节",
+      "effect": "因此不归入最终排序结果，而属于召回候选列表"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "反例 2：召回候选列表不是最终排序结果",
+    "content": "现象：向量召回模块先返回 500 条候选文档，按相似度粗排后交给后续重排模块，用户看到的并不是这份列表。这不是最终排序结果，而是召回候选列表。",
+    "align": {},
+    "causal": {
+      "cause": "该列表只是召回阶段产出的候选集合，尚未经过重排与最终截断，也未直接展示给用户",
+      "effect": "因此归入召回候选列表，而非最终排序结果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：最终排序结果 vs 召回候选列表",
+    "content": "正例：某电商搜索先由向量与关键词两路各召回 500 条候选，再经精排模型逐条打分，最终把得分最高的 20 条按分数从高到低直接展示给用户，这个 Top20 有序列表就是最终排序结果。负例：同一系统里那 1000 条未经精排、仅按召回通道拼接在一起的候选集合，只是召回候选列表，不是最终排序结果。两者差别在于是否经过精排打分并作为最终呈现顺序输出。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例经过精排打分并直接作为 TopN 呈现顺序输出，负例只是未经打分的召回候选集合",
+      "effect": "因此正例归入最终排序结果，负例归入召回候选列表"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：Reranker 精排的判别条件",
+    "content": "当系统先由召回阶段产出候选集，再由一个对查询与文档做逐对交互打分的 Reranker 对候选重新打分并据此重排，且最终输出顺序由该重排分数决定时，即可判定为 Reranker 精排作用。判别依据有三条：一是存在独立的召回候选集作为输入；二是打分过程使用了查询与文档的交叉交互特征，而非仅用向量内积等独立编码；三是重排后的顺序直接构成最终排序结果。满足这三条，就归入本概念。",
+    "align": {},
+    "causal": {
+      "cause": "候选集先由召回产出、再由交叉编码 Reranker 逐对打分并据此重排，且重排分数直接决定最终顺序",
+      "effect": "因此归入 Reranker 对检索链路的精排作用这一概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：候选集扩大后精排收益递减",
+    "content": "某检索链路把召回候选集从 50 条扩到 500 条，Reranker 的交叉编码交互计算量随之上升，但最终排序结果的前 10 条命中率只从 0.71 升到 0.74，再扩到 2000 条时几乎不再提升；该现象因候选集规模增大带来的精排收益被延迟预算与 TopK 截断限制，呈现边际递减，故归入「Reranker 对检索链路的精排作用」这一非线性关系概念。",
+    "align": {},
+    "causal": {
+      "cause": "候选集规模扩大使交叉编码交互计算增加，但延迟预算与 TopK 截断限制了可精排的候选数量",
+      "effect": "精排收益随候选集规模呈边际递减，因此归入该非线性关系概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "候选集规模",
+      "交叉编码交互计算",
+      "延迟预算",
+      "TopK 截断"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "中介因素 1：候选集规模经交叉编码交互计算影响最终排序结果",
+    "content": "Reranker 接收召回候选后，输入候选集规模（如从 100 条扩到 500 条）会先改变交叉编码交互计算的次数与耗时，再经延迟预算约束决定 TopK 截断的宽度，最终使最终排序结果的精度与响应时间同时变化：候选集规模增大→交叉编码交互计算量上升→延迟预算被挤压→TopK 截断收紧→最终排序结果在精度与延迟之间重新平衡。",
+    "align": {},
+    "causal": {
+      "cause": "候选集规模作为输入先作用于交叉编码交互计算这一中介，再受延迟预算与 TopK 截断约束",
+      "effect": "因此最终排序结果的精度与延迟随候选集规模呈非线性变化"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "候选集规模",
+      "交叉编码交互计算",
+      "延迟预算",
+      "TopK 截断"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系 1：Reranker 候选集规模与精排收益的非线性关系",
+    "content": "Reranker 对检索链路的精排作用呈现非线性关系：当召回候选集规模从几十条扩大到几百条时，最终排序结果的质量提升明显；但候选集继续扩大到上千条后，交叉编码交互计算量随之上升，延迟预算被迅速消耗，TopK 截断不得不提前，精排收益出现边际递减甚至饱和，最终排序结果不再随候选集规模线性变好。",
+    "align": {},
+    "causal": {
+      "cause": "候选集规模增大使交叉编码交互计算量上升并挤压延迟预算，TopK 截断提前生效",
+      "effect": "精排收益呈边际递减的非线性变化，因此归入非线性关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "候选集规模",
+      "交叉编码交互计算",
+      "延迟预算",
+      "TopK 截断"
+    ],
+    "relation_type": "nonlinear"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：短视频推荐冷启动候选生成",
+    "content": "某短视频 App 面对刚注册、无历史行为的新用户，系统先用热门视频与地域流行视频两类规则，从千万级视频库中快速筛出约 5000 条候选，再交给后续模块处理。请推测：这一步属于召回阶段还是精排阶段？并说明你的判断依据。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：判断新场景是否属于最终排序结果",
+    "content": "某音乐 App 的搜索流程如下：先由召回模块从曲库中取出 500 首候选歌曲，再由精排模型对这 500 首重新打分，最后把得分最高的 20 首按顺序直接展示在搜索结果页。请推测：这 20 首歌曲的得分顺序是否属于「最终排序结果」？并说明理由。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：法律文书检索中精排模型换代的收益推测",
+    "content": "某法律文书检索系统原先用轻量 Reranker 对每查询 200 条候选做精排，TopK 取 10，端到端延迟约 120ms。现改用参数量约 10 倍的交叉编码 Reranker，候选集与 TopK 保持不变，硬件不变，实测单次精排耗时升至约 900ms。请推测：若为守住原有延迟预算而把候选集压缩到 40 条，最终排序结果的质量相对原方案会如何变化？并说明候选集规模、交叉编码交互计算与延迟预算三者在此情境中如何共同决定该变化。",
+    "align": {},
+    "causal": {
+      "cause": "候选集被压缩以换取延迟预算，交叉编码交互计算可覆盖的候选减少",
+      "effect": "推测最终排序结果质量相对原方案下降，且收益随候选规模呈边际递减"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

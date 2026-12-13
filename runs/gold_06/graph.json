@@ -1,0 +1,140 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "整数",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否为整数",
+          "是否含小数或分数"
+        ],
+        "notes": "偶数的上位概念，先确认对象是整数"
+      },
+      "output_space": {
+        "concept": "整数",
+        "negative": [
+          "小数",
+          "分数"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "小数",
+        "分数"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "被 2 整除",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "除以 2 的余数是否为 0",
+          "个位数字是否为 0/2/4/6/8"
+        ],
+        "notes": "整除是偶数的判定核心"
+      },
+      "output_space": {
+        "concept": "被 2 整除",
+        "negative": [
+          "被 2 除余 1",
+          "被 2 除余 3"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "被 2 除余 1",
+        "被 2 除余 3"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "output_concept",
+      "name": "偶数",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否为整数",
+          "除以 2 的余数是否为 0"
+        ],
+        "notes": "两个条件同时满足才是偶数"
+      },
+      "output_space": {
+        "concept": "偶数",
+        "negative": [
+          "奇数",
+          "非整数"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "奇数",
+        "非整数"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

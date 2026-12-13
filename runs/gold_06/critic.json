@@ -1,0 +1,22 @@
+{
+  "passed": false,
+  "scores": {
+    "alignment": 4.0,
+    "causal": 4.0,
+    "contrast": 3.0,
+    "abstraction": 4.0,
+    "anti_rote": 2.0,
+    "verify_unseen": 4.0
+  },
+  "issues": [
+    {
+      "rule": "C5",
+      "code": "below_threshold",
+      "path": "/scores/anti_rote",
+      "message": "anti_rote 得分 2.0 低于阈值 3.0：sm2 的正例 1、2、3 全部是同一个数 46，且表述几乎逐字重复（“46 的个位数字是 6，46 ÷ 2 = 23，余数为 0”），sm3 的正例 2、3 也同为 -8 且措辞雷同，sm1 的负例 1、2 同为 3.5。这种同值同句的重复会诱导学习者记住具体数字与句式，而不是掌握判别条件。"
+    }
+  ],
+  "fully_valid": false,
+  "degraded": [],
+  "missing_slots": []
+}

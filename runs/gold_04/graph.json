@@ -1,0 +1,145 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "召回阶段",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否从全库粗筛候选集",
+          "是否使用向量或关键词匹配",
+          "输出是否为未排序候选列表"
+        ],
+        "notes": "关注粗筛与高召回、低精度特征"
+      },
+      "output_space": {
+        "concept": "召回阶段",
+        "negative": [
+          "精排阶段"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "精排阶段"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "最终排序结果",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "候选文档的最终得分顺序",
+          "TopN 列表是否稳定",
+          "是否直接展示给用户"
+        ],
+        "notes": "关注最终呈现顺序"
+      },
+      "output_space": {
+        "concept": "最终排序结果",
+        "negative": [
+          "召回候选列表"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "召回候选列表"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "Reranker 对检索链路的精排作用",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "候选集规模",
+          "Reranker 模型复杂度",
+          "查询与文档交互特征"
+        ],
+        "notes": "Reranker 接收召回候选并重新打分"
+      },
+      "output_space": {
+        "concept": "最终排序结果",
+        "negative": []
+      },
+      "mediators": [
+        "候选集规模",
+        "交叉编码交互计算",
+        "延迟预算",
+        "TopK 截断"
+      ],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

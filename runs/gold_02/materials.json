@@ -1,0 +1,389 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：召回率判据",
+    "content": "判别是否属于召回率，看两点：分子是被正确召回的样本数，分母是全部应召回样本数（应召回全集），而不是被检索到的总数。只要分母取应召回全集、分子取其中被正确找回的部分，就归入召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取应召回全集、分子取被正确找回的样本数",
+      "effect": "满足召回率判据，归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：漏检样本计入分母",
+    "content": "某疾病筛查系统在 1000 名真实患者中只检出 800 人，另有 200 名患者被漏检；把分母取为全部 1000 名应召回患者、分子取为 800 名被正确检出者，得到 0.8，这个具体现象因分母是应召回全集而非被检索到的总数，归入召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取全部应召回患者 1000 人、分子取被正确检出者 800 人",
+      "effect": "因此归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：应召回全集为分母的召回率",
+    "content": "某疾病筛查系统在 1000 名真实患者中正确识别出 920 人，计算时以全部 1000 名真实患者（应召回全集）为分母，得到 920/1000 = 92%，这就是召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取应召回全集（全部真实患者），分子为被正确召回的样本数",
+      "effect": "因此归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：应召回全集作分母",
+    "content": "某医疗筛查系统在 1000 名真实患病者中只检出 850 人，其余 150 人被漏检；这里以全部 1000 名应召回患者为分母计算召回率，得到 850/1000 = 85%，这属于召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取全部应召回样本（1000 名真实患病者），分子取被正确召回的样本（850 人）",
+      "effect": "因此归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：以应召回全集为分母计算召回率",
+    "content": "某内容平台要评估违规内容识别模型，先由人工审核确认出本周实际存在的违规内容共 500 条，作为应召回全集；模型只识别出其中 400 条。计算时用 400 除以 500 得到 0.8，即召回率 80%。这里分母取的是应召回全集 500 条，而不是模型实际标记出的全部条目数，因此该指标属于召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取应召回全集（人工确认的全部违规内容），分子为其中被正确召回的样本数",
+      "effect": "因此该指标归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：命中样本占检索结果的比例",
+    "content": "某检索系统统计“返回结果中被正确命中的样本数 ÷ 返回结果总数”，得到 0.92，并把这个指标当作召回率汇报；这一现象不是准确率，因为它的分母是返回结果总数而非应召回全集，衡量的是检索结果里命中的纯度。",
+    "align": {},
+    "causal": {
+      "cause": "分母取返回结果总数、分子取其中命中数，未覆盖应召回全集",
+      "effect": "因此该指标归入准确率而非召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：只看检索结果里命中的比例",
+    "content": "某检索系统统计“返回的 100 条结果中有 80 条是相关文档”，并把这个 80% 当作召回率汇报；这一现象 b 不是 召回率，而是准确率，因为它的分母是返回结果总数，而不是应召回全集。",
+    "align": {},
+    "causal": {
+      "cause": "分母取的是返回结果总数而非应召回全集",
+      "effect": "因此归入准确率而非召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：召回率与准确率的分母不同",
+    "content": "正例：某疾病筛查系统在 1000 名真实患者中检出 900 人，分母取应召回的全部患者 1000，得 90%，这是召回率。负例：同一系统共发出 1200 条阳性警报，其中 900 条为真患者，分母取全部警报 1200，得 75%，这是准确率。两者分子相同但分母不同，前者看漏检，后者看误报。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例分母取应召回全集、负例分母取全部检出结果，判据分母不同",
+      "effect": "因此正例归入召回率、负例归入准确率，二者不可混用"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：判定为准确率的条件",
+    "content": "当评价指标的分母是系统实际返回的结果集（被检索到的样本总数），分子是该结果集中被正确召回的样本数时，这个指标就是准确率。判别依据：看分母是否为检索结果集本身，若是，则归入准确率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取实际返回的结果集、分子取其中正确召回的样本数",
+      "effect": "因此归入准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：检索结果集里判对的比例",
+    "content": "某论文查重系统对一篇稿件返回了 40 条相似文献，其中 32 条确实与稿件相关，其余 8 条无关。这里的分母是系统实际返回的 40 条结果，而不是库中全部相关文献，算得 32/40 = 0.8，这个 0.8 就是准确率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取系统实际返回的结果集（40 条），分子取其中判对的 32 条",
+      "effect": "因此该指标归入准确率，而非召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：检索结果集中被正确召回的样本占比",
+    "content": "某论文查重系统对一篇稿件返回了 40 条相似文献，其中 30 条确实与稿件相关。这里的分母是系统实际返回的 40 条结果，而不是库里全部相关文献，30/40=75% 就是准确率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取系统实际返回的结果集，分子取其中被正确召回的样本数",
+      "effect": "因此该指标归入准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：以检索结果集为分母的准确率",
+    "content": "某论文查重系统对一篇稿件返回了 40 条疑似重复片段，人工核对后确认其中 32 条确实与已有文献重复，其余 8 条为误报。这里用「被正确召回的样本数 / 被检索到的样本总数」即 32/40 = 80% 来衡量系统返回结果的纯度，分母是系统实际返回的 40 条结果集，而不是库中全部真实重复片段，因此这个 80% 属于准确率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取系统实际返回的 40 条结果集，分子为其中被正确召回的 32 条",
+      "effect": "因此归入准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：垃圾邮件过滤的准确率",
+    "content": "某邮件系统对收件箱做垃圾邮件过滤，共向用户标记出 200 封垃圾邮件，其中 180 封确实是垃圾邮件、20 封是正常邮件被误标。这里的分母是系统实际标记出来的 200 封邮件，而不是收件箱里全部垃圾邮件的数量，因此 180/200 = 90% 属于准确率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取系统实际返回的标记结果集 200 封，分子取其中判断正确的 180 封",
+      "effect": "符合准确率以检索结果集为分母的判据，因此归入准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：分母取全体相关样本不是准确率",
+    "content": "某检索系统统计「被正确召回的样本数 ÷ 库中全部相关样本数」得到 0.82，并把这个数当作准确率汇报；这一现象 b 不是 准确率，因为它的分母是全部相关样本而非实际返回的结果集，该指标实为 召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取库中全部相关样本数而非实际返回的结果集",
+      "effect": "因此不归入 准确率，而归入 召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：分母是全部相关样本",
+    "content": "某检索系统统计“被正确召回的样本数 ÷ 全部相关样本数”，得到 0.82，并把它当作检索质量指标；这个现象不是召回率，因为它的分母是全部相关样本，而不是实际返回的结果集，所以不能归入召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取全部相关样本数而非实际返回的结果集",
+      "effect": "因此不归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：准确率与召回率的分母不同",
+    "content": "正例：某检索系统返回 100 条结果，其中 80 条是真正相关的，分母取实际返回的结果集 100，得 80%，这属于准确率。负例：同一系统在全部 200 条相关文档中只找回了 80 条，分母取全部相关文档 200，得 40%，这不是准确率，而是召回率。两者分子相同但分母不同，因此归入不同概念。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例分母为实际返回的结果集，负例分母为全部相关文档",
+      "effect": "正例归入准确率，负例归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界材料：权衡关系的判别条件",
+    "content": "当系统通过调整判定阈值、过滤条件严格度或 topK 大小来改变输出集合，并且观察到召回率与准确率朝相反方向变化时，即可判定该现象属于「召回率与准确率的权衡」。判别依据是：输入信号中同时存在召回率、准确率与阈值/过滤严格度，且放宽阈值使召回率上升而准确率下降（或收紧阈值使召回率下降而准确率上升），两者呈负相关。若两者同向变化或互不影响，则不属于该权衡关系。",
+    "align": {},
+    "causal": {
+      "cause": "阈值或过滤严格度的调整使召回率与准确率呈反向变化",
+      "effect": "因此归入召回率与准确率的权衡关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：放宽阈值后召回升、准确降",
+    "content": "某垃圾邮件过滤器把判定阈值从 0.9 下调到 0.5，结果更多正常邮件被放行、漏判的垃圾邮件明显减少，但误判为垃圾的正常邮件也随之增多。这一具体现象因同时出现召回率上升与准确率下降的此消彼长，归入「召回率与准确率的权衡」。",
+    "align": {},
+    "causal": {
+      "cause": "判定阈值下调使过滤条件变宽松，更多样本被判为正类",
+      "effect": "召回率上升而准确率下降，因此归入召回率与准确率的权衡"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "中介因子 1：判定阈值如何传导为召回率与准确率的权衡",
+    "content": "在检索系统中，输入是判定阈值（相似度分数门槛），阈值下调后更多候选被放行，中介变量「判定阈值」随之降低，输出表现为召回率上升而准确率下降，形成召回率与准确率的权衡。",
+    "align": {},
+    "causal": {
+      "cause": "判定阈值下调使更多低分候选通过过滤",
+      "effect": "召回率上升、准确率下降，体现召回率与准确率的权衡"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "判定阈值"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：召回率与准确率的负相关权衡",
+    "content": "在检索系统中，召回率与准确率呈负相关：把判定阈值放宽、过滤条件放松，更多候选被保留，召回率上升，但混入的不相关结果也增多，准确率随之下降；反之收紧阈值，准确率上升而召回率下降。",
+    "align": {},
+    "causal": {
+      "cause": "阈值与过滤严格度变化使召回率与准确率朝相反方向移动",
+      "effect": "因此判定二者为负相关关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "判定阈值",
+      "过滤条件严格度",
+      "topK 大小"
+    ],
+    "relation_type": "negative"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：医院筛查项目的指标判断",
+    "content": "某医院上线一套疾病筛查系统，用于在 1000 名实际患病者中找出患病人员。系统运行后，从这 1000 名患病者中成功识别出 820 人，另有 180 名患病者被系统判为健康而漏掉。研究者据此计算“被正确识别出的患病者数 ÷ 全部实际患病者数 = 820/1000 = 82%”。请推测：这个 82% 属于召回率还是准确率？并说明判断依据。",
+    "align": {},
+    "causal": {
+      "cause": "分母取全部实际患病者（应召回全集），分子取被正确识别出的患病者数",
+      "effect": "因此该 82% 应归入召回率，而非准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：医学影像筛查系统的指标判断",
+    "content": "某医院部署了一套肺结节筛查系统，对 500 张影像逐一给出「有结节」或「无结节」的判定，系统共标记出 80 张为「有结节」，其中 60 张经放射科医生复核确实有结节。请推测：若要衡量这套系统「标记为有结节的影像中判对的比例」，应使用哪个指标？该指标的分母是什么？并说明为什么不能把分母换成「实际有结节的全部影像数」。",
+    "align": {},
+    "causal": {
+      "cause": "需要判断的是检索结果集内部判对的比例，分母为系统实际标记出的 80 张",
+      "effect": "因此归入准确率，而非召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：垃圾邮件过滤规则放宽后的指标走向",
+    "content": "某邮件系统原本把「含可疑链接」的邮件一律判为垃圾邮件，现改为仅当同时命中「可疑链接」和「陌生发件人」两个条件才拦截。请推测：这一改动后，垃圾邮件的召回率与准确率分别会怎样变化？并说明你的判断依据。",
+    "align": {},
+    "causal": {
+      "cause": "拦截条件由单条件改为双条件，判定阈值放宽、过滤严格度下降",
+      "effect": "更多真实垃圾邮件被放过，召回率上升而准确率下降，体现两者权衡"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "判定阈值",
+      "过滤条件严格度"
+    ],
+    "relation_type": null
+  }
+]

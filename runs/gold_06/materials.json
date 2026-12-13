@@ -1,0 +1,446 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上位判别：先看是否为整数",
+    "content": "判断一个数能否归入「整数」这一概念，先看它是否不含小数部分、也不含分数部分：像 -3、0、7、12 这样没有小数点后非零部分、也不是两个整数之比写成的分数形式的数，就满足归入「整数」的条件；反之，只要带小数部分或写成 a/b（b≠1 且不能整除）的分数形式，就不满足这一判别条件。",
+    "align": {},
+    "causal": {
+      "cause": "该数不含小数部分也不含分数部分，符合整数的判别条件",
+      "effect": "因此可归入「整数」这一概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：-3 归入整数",
+    "content": "-3 不带小数点、也不能写成两个整数相除的分数形式，它落在数轴上整数刻度的位置上，因此归入整数这一概念。",
+    "align": {},
+    "causal": {
+      "cause": "因 -3 不含小数部分也不呈分数形式，满足整数判据",
+      "effect": "因此归入整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：不带小数点的计数结果",
+    "content": "某班点名后得到人数 42，这个 42 没有小数点、也不是分数形式，可以写成 42/1，因此它属于整数。",
+    "align": {},
+    "causal": {
+      "cause": "该对象不含小数或分数部分，满足「是否为整数」的判据",
+      "effect": "因此归入整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：温度计读数 -3 与 0",
+    "content": "某地清晨气温为零下 3 摄氏度，记作 -3；正午气温为 0 摄氏度，记作 0。这两个数都不带小数点、也不写成几分之几，都是整数。",
+    "align": {},
+    "causal": {
+      "cause": "两个读数都不含小数或分数部分，符合整数的判据",
+      "effect": "因此归入整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：温度计读数 0 与 -7",
+    "content": "某地清晨温度计显示 0℃，正午升到 7℃，夜间又降到 -7℃；这三个读数都没有小数点和分数线，都是整数。",
+    "align": {},
+    "causal": {
+      "cause": "0、7、-7 均不含小数或分数部分，符合整数的判据",
+      "effect": "因此归入整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：带小数点的数不是整数",
+    "content": "某同学把 3.5 写进“整数”一栏，但 3.5 带有小数点、不能写成两个整数之比以外的整份形式，现象 3.5 不是 整数，它是小数。",
+    "align": {},
+    "causal": {
+      "cause": "3.5 含小数部分，不满足“是否为整数”的判据",
+      "effect": "因此归入小数而非整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：带小数点的数不是整数",
+    "content": "现象：把 3.5 写成分数形式 7/2 后仍带小数点或分数线，这种数不是整数，而是小数或分数。",
+    "align": {},
+    "causal": {
+      "cause": "该数含小数部分或可写成非整分数，不满足“是否为整数”的判据",
+      "effect": "因此归入小数或分数，排除在整数之外"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：整数与小数、分数",
+    "content": "正例：-7 不含小数点也不含分数线，是整数；负例：3.5 含小数点，不是整数。两者对照可见，判断整数先看是否含小数或分数。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例不含小数或分数而负例含小数或分数，二者在判据上形成对照",
+      "effect": "因此可依据是否含小数或分数把对象分别归入整数或排除出整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上位例：可作判别依据的条件",
+    "content": "判断一个整数是否属于「被 2 整除」，可依据两条等价条件：其一，该数除以 2 的余数为 0；其二，该数的个位数字是 0、2、4、6、8 之一。只要满足其中任一条，即可归入「被 2 整除」；两条都不满足，则不能归入。",
+    "align": {},
+    "causal": {
+      "cause": "该数除以 2 余数为 0，或个位数字为 0/2/4/6/8",
+      "effect": "因此可判定该数归入「被 2 整除」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：个位是 6 的整数",
+    "content": "整数 46 的个位数字是 6，46 ÷ 2 = 23 余数为 0，因此它归入「被 2 整除」这一概念。",
+    "align": {},
+    "causal": {
+      "cause": "46 除以 2 的余数为 0，且个位数字 6 属于 0/2/4/6/8 的判定信号",
+      "effect": "因此归入「被 2 整除」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：个位为 6 的整数",
+    "content": "整数 46 的个位数字是 6，用 46 除以 2 得 23，余数为 0，因此 46 能被 2 整除，属于被 2 整除的数。",
+    "align": {},
+    "causal": {
+      "cause": "46 除以 2 的余数为 0，且个位数字 6 属于 0/2/4/6/8",
+      "effect": "因此归入被 2 整除"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：个位为 6 的整数",
+    "content": "整数 46 的个位数字是 6，46 ÷ 2 = 23，余数为 0，因此 46 能被 2 整除，属于被 2 整除。",
+    "align": {},
+    "causal": {
+      "cause": "46 的个位数字为 6，且 46 除以 2 的余数为 0",
+      "effect": "因此归入被 2 整除"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：个位为 6 的整数",
+    "content": "整数 46 的个位数字是 6，46 ÷ 2 = 23，余数为 0，因此 46 属于「被 2 整除」的数。",
+    "align": {},
+    "causal": {
+      "cause": "46 除以 2 的余数为 0，且个位数字 6 属于 0/2/4/6/8",
+      "effect": "因此归入「被 2 整除」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：个位是 7 的数",
+    "content": "现象：整数 17 的个位数字是 7，除以 2 后余数为 1，这属于被 2 除余 1，不是 被 2 整除。",
+    "align": {},
+    "causal": {
+      "cause": "17 除以 2 的余数为 1，不满足余数为 0 的判据",
+      "effect": "因此归入被 2 除余 1，而非被 2 整除"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：余数为 3 的整数",
+    "content": "现象：整数 7 除以 2 得商 3 余 3 不是 被 2 除余 3 的判定对象，它实际是 被 2 除余 1；同样 9 除以 2 余 1，也不是 被 2 除余 3。这类数不满足个位为 0/2/4/6/8 的判据，因此不属于 被 2 整除。",
+    "align": {},
+    "causal": {
+      "cause": "除以 2 的余数为 1 而非 0，个位数字为奇数",
+      "effect": "因此不归入 被 2 整除，而属于 被 2 除余 1"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：被 2 整除与被 2 除余 1",
+    "content": "正例：整数 8 除以 2 的余数为 0，个位是 8，因此被 2 整除；负例：整数 7 除以 2 的余数为 1，个位是 7，因此不是被 2 整除。两者只差 1，但余数是否为 0 决定了是否归入被 2 整除。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "8 除以 2 余 0 而 7 除以 2 余 1，判据在余数是否为 0 上正好相反",
+      "effect": "8 归入被 2 整除，7 归入被 2 除余 1，从而形成正负对照"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：判定偶数的充分条件",
+    "content": "若一个数是整数，且它除以 2 的余数为 0，那么它就能被 2 整除，因此可直接归入「偶数」；这两个条件同时满足，就是判别偶数的依据。",
+    "align": {},
+    "causal": {
+      "cause": "该数同时满足「是整数」与「除以 2 余数为 0」两个判据",
+      "effect": "因此可判定它属于偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：14 是偶数",
+    "content": "14 是整数，且 14 除以 2 的余数为 0，因此 14 归入偶数。",
+    "align": {},
+    "causal": {
+      "cause": "14 同时满足“是整数”和“除以 2 的余数为 0”这两个判据",
+      "effect": "因此归入偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_positive_1",
+    "submodel_id": "sm3",
+    "type": "positive",
+    "title": "正例 1：14 是偶数",
+    "content": "14 是整数，并且 14 除以 2 的余数为 0（14 ÷ 2 = 7，没有余数），两个条件同时满足，所以 14 是偶数。",
+    "align": {},
+    "causal": {
+      "cause": "14 是整数且除以 2 的余数为 0，同时满足偶数的两条判据",
+      "effect": "因此归入偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_positive_2",
+    "submodel_id": "sm3",
+    "type": "positive",
+    "title": "正例 2：-8 是偶数",
+    "content": "-8 是整数，且 -8 除以 2 的余数为 0（-8 = 2 × (-4)），两个条件同时满足，所以 -8 是偶数。",
+    "align": {},
+    "causal": {
+      "cause": "-8 是整数且除以 2 的余数为 0，同时满足偶数的两个判据",
+      "effect": "因此归入偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_positive_3",
+    "submodel_id": "sm3",
+    "type": "positive",
+    "title": "正例 3：-8 是偶数",
+    "content": "-8 是整数，且 -8 除以 2 的余数为 0（-8 = 2 × (-4)），因此 -8 是偶数。",
+    "align": {},
+    "causal": {
+      "cause": "-8 是整数，且除以 2 的余数为 0，两个条件同时满足",
+      "effect": "因此归入偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_negative_1",
+    "submodel_id": "sm3",
+    "type": "negative",
+    "title": "负例 1：7 不是偶数",
+    "content": "现象：7 是整数，但 7 除以 2 的余数为 1，不能整除，所以 7 不是 偶数，而是 奇数。",
+    "align": {},
+    "causal": {
+      "cause": "7 除以 2 的余数为 1，不满足“除以 2 的余数为 0”这一判据",
+      "effect": "因此归入奇数，而不是偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_negative_2",
+    "submodel_id": "sm3",
+    "type": "negative",
+    "title": "负例 2：7 不是偶数",
+    "content": "现象：7 是整数，但 7 除以 2 余 1，不能整除，所以 7 不是偶数，它是奇数。",
+    "align": {},
+    "causal": {
+      "cause": "7 除以 2 的余数为 1，不满足“余数为 0”这一判据",
+      "effect": "因此 7 不归入偶数，而归入奇数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_contrast_1",
+    "submodel_id": "sm3",
+    "type": "contrast",
+    "title": "对比：14 与 9 的归类差异",
+    "content": "14 是整数且除以 2 余数为 0，因此归入偶数；9 是整数但除以 2 余数为 1，因此归入奇数。两者同为整数，差别只在除以 2 的余数是否为 0。",
+    "align": {
+      "lower_refs": [
+        "mat_sm3_positive_1",
+        "mat_sm3_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "14 满足整数且除以 2 余数为 0，9 虽为整数但除以 2 余数为 1",
+      "effect": "14 归入偶数，9 归入奇数，形成正负对照"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：楼层编号与半层夹层",
+    "content": "某商场电梯按钮上标着 B2、B1、1、2、3，其中 B2 表示地下二层；同一栋楼里另有一处标注为 2.5 层的设备夹层。请判断：按钮上的 B2、B1、1、2、3 是否属于整数？2.5 层是否属于整数？并说明你的判断依据。",
+    "align": {},
+    "causal": {
+      "cause": "按钮编号均为不带小数或分数部分的完整计数，而 2.5 层含小数部分",
+      "effect": "因此 B2、B1、1、2、3 归入整数，2.5 层不归入整数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：判断 2024 能否被 2 整除",
+    "content": "请判断整数 2024 能否被 2 整除，并说明你的判断依据。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：判断 2026 是否为偶数",
+    "content": "请判断整数 2026 是否属于偶数，并说明你的判断依据：它是否为整数？它除以 2 的余数是否为 0？请据此推测输出结论。",
+    "align": {},
+    "causal": {
+      "cause": "2026 是整数且 2026 ÷ 2 = 1013 余 0，两个判据同时满足",
+      "effect": "因此应归入偶数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]
