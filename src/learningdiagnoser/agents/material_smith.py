@@ -220,13 +220,35 @@ class MaterialSmith:
         return json.dumps(payload, ensure_ascii=False)
 
 
-SYSTEM_PROMPT = """你是学习材料生成器。只输出单个材料对象的 JSON。
-例子的 causal 必须说明「因何归入/推出何结论」，不能只陈述相关性。
-对比例组必须给两个特定例子并点明差异维度。"""
+SYSTEM_PROMPT = """你是学习材料生成器。只输出一个材料对象的 JSON，不写解释、不包代码块。
 
-MATERIAL_SCHEMA_HINT = """{material_id, submodel_id, type, title, content,
-align:{upper_ref, lower_refs[]}, causal:{cause, effect}|null,
-variables[]（仅 factor）, relation_type（仅 relation，须与靶图同名同值）}"""
+硬约束（任一条不满足都会被重写）：
+1. type 只能是请求里的 material_type；material_id 与 submodel_id 照请求原样填。
+2. positive：content 必须逐字包含子模型 output_space.concept，并给具体现象，不得只写概念名。
+3. negative：content 必须写成「现象 b 不是 <靶图负概念>」，且必须逐字引用请求里 negatives 中的至少一个。
+4. contrast：align.lower_refs 必须恰含 2 个已有例子的 material_id（一个 positive、一个 negative）。
+5. causal：positive/negative/contrast/lower/relation 必须给 {"cause": "...", "effect": "..."} 且两者非空；
+   cause 写「因何满足判据」，effect 写「因此归入或推出什么」，不能只陈述相关性。
+6. relation：relation_type 必须与请求里的 relation_type 原文一致（不得自创），content 要写出方向关键词：
+   constant=不变/恒定；positive=正相关/上升/增加；negative=负相关/下降/减少；
+   linear=线性；nonlinear=非线性/边际递减/饱和；proportional=正比；inverse=反比。
+7. factor：variables 取请求里 mediators 的子集且至少 1 个，content 写出「输入→中介→输出」。
+8. verify：给一个未见场景并要求推测输出；不得复用已有例子的措辞，与任一例子高度相似即打回。
+9. upper：写可作为判别依据的条件（满足什么就能归类）。
+10. lower：给一个具体现象，并说明它因何归入该概念。"""
+
+MATERIAL_SCHEMA_HINT = """{
+ "material_id": "mat_sm1_positive_1",
+ "submodel_id": "sm1",
+ "type": "positive",
+ "title": "正例 1：两路召回合并排序",
+ "content": "某电商搜索同时跑向量与关键词两路召回，再把两路结果合并统一排序，这属于 Hybrid 召回。",
+ "align": {},
+ "causal": {"cause": "两路召回并存且结果融合排序", "effect": "归入 Hybrid 召回"},
+ "variables": [],
+ "relation_type": null
+}
+factor 才填 variables；relation 才填 relation_type；contrast 用 align.lower_refs 给两个已有 material_id。"""
 
 
 def template_fallback(shard: Shard, issues: list[Issue]) -> Material:

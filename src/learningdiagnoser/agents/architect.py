@@ -29,7 +29,10 @@ SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。只输出一个 
 4. concept_only 靶图里不得出现 associative 或 relation 子模型。
 5. 每个 discriminative 子模型必须在 output_space 给 concept 与至少一个 negative；负概念不得与 concept 同名。
 6. 每个 associative 子模型必须给 relation_type（constant/positive/negative/linear/nonlinear/proportional/inverse）与非空 mediators。
-7. 每个 relation 子模型必须被至少一个 output_concept 通过 deps 指向，如 {"from": "sm2", "to": "sm3", "kind": "required"}。
+7. role 是子模型在靶图中的位置，不是内容的标签。当 knowledge_class 为 relation_with_context 时，
+   必须恰好有一个 role=relation 的子模型，并同时存在 role=input_concept 与 role=output_concept 的子模型；
+   deps 必须同时包含 {"from": "<input_concept 的 id>", "to": "<relation 的 id>", "kind": "required"}
+   与 {"from": "<output_concept 的 id>", "to": "<relation 的 id>", "kind": "required"} 两条。
 8. deps 里 kind 只能是 required 或 soft；deps 不得成环。
 9. 每个子模型的 materials_required 必须是数组且必含 verify：
    discriminative 用 ["upper", "lower", "positive", "negative", "contrast", "verify"]；
