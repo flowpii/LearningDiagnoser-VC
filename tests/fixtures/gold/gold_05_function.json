@@ -1,0 +1,21 @@
+{
+  "target_id": "gold_05_function",
+  "version": 1,
+  "status": "draft",
+  "knowledge": "函数（每个自变量取值仅对应唯一因变量）",
+  "knowledge_class": "concept_only",
+  "learner_id": "gold_learner_zero",
+  "created_by": "draft_single_annotator",
+  "four_dim": { "origin": "inherit", "direction": "bottom_up", "agent": "human", "reuse": null },
+  "submodels": [{
+    "id": "sm1", "role": "input_concept", "name": "函数关系", "model_type": "discriminative",
+    "input_space": { "signal": ["同一个自变量取值是否只对应一个因变量取值", "是否存在一对多"], "notes": "只看唯一性，不看是否连续、能否写出解析式" },
+    "output_space": { "concept": "函数关系", "negative": ["一对多关系", "多对一关系"] },
+    "mediators": [], "relation_type": null,
+    "properties": [],
+    "contrast_set": ["一对多关系"],
+    "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+    "mastery": { "level": 0, "evidence": [] }
+  }],
+  "deps": [], "entry": ["sm1"], "exit": ["sm1"]
+}

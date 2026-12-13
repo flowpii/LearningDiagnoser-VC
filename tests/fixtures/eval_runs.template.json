@@ -1,0 +1,112 @@
+[
+  {
+    "case_id": "gold_01",
+    "knowledge": "Hybrid 召回 与 单路向量召回",
+    "expected_class": "concept_only",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 5, "D2": 5, "D3": "n/a", "D4": 5 },
+    "labels_b": null,
+    "note": "单标注者草案分；D3 记 n/a 因无联结模型。architect_graph 待跑 Architect 后回填"
+  },
+  {
+    "case_id": "gold_02",
+    "knowledge": "召回率 与 准确率",
+    "expected_class": "concept_only",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 4, "D2": 5, "D3": "n/a", "D4": 4 },
+    "labels_b": null,
+    "note": "两模型互指可合并为二类判别，保留双模型是为两侧独立出材料，D1 记 4"
+  },
+  {
+    "case_id": "gold_03",
+    "knowledge": "召回策略 与 召回率 的关系",
+    "expected_class": "relation_with_context",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 5, "D2": 4, "D3": 5, "D4": 4 },
+    "labels_b": null,
+    "note": "三件套齐全，非线性 + 三个中介变量；sm2 负概念未含「命中率」，D2 记 4"
+  },
+  {
+    "case_id": "gold_04",
+    "knowledge": "Reranker 在检索链路中的作用",
+    "expected_class": "concept_only",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 4, "D2": 5, "D3": "n/a", "D4": 4 },
+    "labels_b": null,
+    "note": "性质材料与关系材料的边界样例；D3 记 n/a 在评语中说明「无联结模型」"
+  },
+  {
+    "case_id": "gold_06",
+    "knowledge": "偶数（能被 2 整除的整数）",
+    "expected_class": "concept_only",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 4, "D2": 4, "D3": "n/a", "D4": 5 },
+    "labels_b": null,
+    "note": "隐式负概念（奇数）已显式还原；signal 拆成「先判整数再判整除」两步，D4 记 5"
+  },
+  {
+    "case_id": "gold_07",
+    "knowledge": "头孢配酒有毒（表述转换为「行为→后果」的推测关系）",
+    "expected_class": "relation_with_context",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 4, "D2": 4, "D3": 4, "D4": 4 },
+    "labels_b": null,
+    "note": "性质句已还原为推测关系，mediators（饮酒量/个体代谢差异）显式给出；三个端点概念质量一般"
+  },
+  {
+    "case_id": "gold_09",
+    "knowledge": "学习率对训练的影响",
+    "expected_class": "relation_with_context",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 5, "D2": 4, "D3": 5, "D4": 4 },
+    "labels_b": null,
+    "note": "复合关系拆成 sm4/sm5 两条子关系，各带自己的输入区间；5 个子模型接近上限，D4 记 4"
+  },
+  {
+    "case_id": "gold_10",
+    "knowledge": "为新业务场景设计 Agent 路由策略",
+    "expected_class": "relation_with_context",
+    "architect_graph": null,
+    "rule_issues": [],
+    "legal": true,
+    "labels_a": { "D1": 4, "D2": 4, "D3": 4, "D4": 3 },
+    "labels_b": null,
+    "note": "origin=create 创验学习分支：结构合法但无教材可继承，D4 记 3；材料可信度需人在环复核"
+  },
+  {
+    "case_id": "gold_08",
+    "knowledge": "TCP 三次握手",
+    "expected_class": "rejected",
+    "architect_graph": null,
+    "rule_issues": null,
+    "legal": false,
+    "labels_a": null,
+    "labels_b": null,
+    "note": "程序性技能：验证需真实抓包与实操反馈，现有九类材料覆盖不了；不计入合法率分母"
+  },
+  {
+    "case_id": "extra_memory_options",
+    "knowledge": "历史真题选择题答案（背选项）",
+    "expected_class": "rejected",
+    "architect_graph": null,
+    "rule_issues": null,
+    "legal": false,
+    "labels_a": null,
+    "labels_b": null,
+    "note": "记忆型知识：验证只考重现不考泛化，按 Readme 负例「刷题背答案」不进靶图流程"
+  }
+]
