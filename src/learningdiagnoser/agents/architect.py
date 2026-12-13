@@ -20,15 +20,63 @@ from learningdiagnoser.validators.target_graph_rules import validate_target_grap
 
 MAX_ERROR_MESSAGE_CHARS = 120
 
-SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。
-只输出 JSON，字段严格遵循给定 schema，不写任何解释文字。
-knowledge_class 只能是 concept_only 或 relation_with_context。
-判别模型必须给负概念；联结模型必须给 relation_type 与 mediators。"""
+SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。只输出一个 JSON 对象，不写解释、不包 Markdown 代码块。
 
-SCHEMA_HINT = """{knowledge_class, submodels[], deps[], entry[], exit[], four_dim{}}
-role ∈ {input_concept, output_concept, relation}
-model_type ∈ {discriminative, associative}
-relation_type ∈ {constant, positive, negative, linear, nonlinear, proportional, inverse}"""
+必须同时满足以下硬约束（任一条不满足都会被打回重写）：
+1. knowledge_class 只能是 concept_only 或 relation_with_context。
+2. 子模型数量 1–7，id 唯一。
+3. role 只能是 input_concept / output_concept / relation；model_type 只能是 discriminative / associative。
+4. concept_only 靶图里不得出现 associative 或 relation 子模型。
+5. 每个 discriminative 子模型必须在 output_space 给 concept 与至少一个 negative；负概念不得与 concept 同名。
+6. 每个 associative 子模型必须给 relation_type（constant/positive/negative/linear/nonlinear/proportional/inverse）与非空 mediators。
+7. 每个 relation 子模型必须被至少一个 output_concept 通过 deps 指向，如 {"from": "sm2", "to": "sm3", "kind": "required"}。
+8. deps 里 kind 只能是 required 或 soft；deps 不得成环。
+9. 每个子模型的 materials_required 必须是数组且必含 verify：
+   discriminative 用 ["upper", "lower", "positive", "negative", "contrast", "verify"]；
+   associative 用 ["upper", "lower", "factor", "relation", "verify"]。
+10. entry 为入度为 0 的子模型 id 列表，exit 为出度为 0 的子模型 id 列表，两者都不能为空。"""
+
+SCHEMA_HINT = """{
+ "knowledge_class": "concept_only | relation_with_context",
+ "submodels": [{"id": "sm1", "role": "...", "name": "...", "model_type": "...",
+   "input_space": {"signal": ["..."], "notes": "..."},
+   "output_space": {"concept": "...", "negative": ["..."]},
+   "mediators": [], "relation_type": null, "properties": [], "contrast_set": [],
+   "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+   "mastery": {"level": 0, "evidence": []}}],
+ "deps": [{"from": "sm1", "to": "sm3", "kind": "required"}],
+ "entry": ["sm1"], "exit": ["sm3"],
+ "four_dim": {"origin": "generated", "direction": "bottom_up", "agent": "architect", "reuse": null},
+ "status": "draft"
+}
+
+完整示例（知识点：召回策略 与 召回率 的关系）：
+{"knowledge_class": "relation_with_context",
+ "submodels": [
+  {"id": "sm1", "role": "input_concept", "name": "Hybrid 召回", "model_type": "discriminative",
+   "input_space": {"signal": ["是否并行两路召回", "两路结果是否合并后统一排序"], "notes": "两路都要有"},
+   "output_space": {"concept": "Hybrid 召回", "negative": ["单路向量召回"]},
+   "mediators": [], "relation_type": null, "properties": [], "contrast_set": ["单路向量召回"],
+   "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+   "mastery": {"level": 0, "evidence": []}},
+  {"id": "sm2", "role": "output_concept", "name": "召回率", "model_type": "discriminative",
+   "input_space": {"signal": ["被召回的文档数 / 库中全部相关文档数"], "notes": "分母是应召回全集"},
+   "output_space": {"concept": "召回率", "negative": ["准确率"]},
+   "mediators": [], "relation_type": null, "properties": [], "contrast_set": ["准确率"],
+   "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+   "mastery": {"level": 0, "evidence": []}},
+  {"id": "sm3", "role": "relation", "name": "召回策略 → 召回率", "model_type": "associative",
+   "input_space": {"signal": ["召回通路数", "topK", "过滤条件严格度"], "notes": "三者可独立变化"},
+   "output_space": {"concept": "召回率", "negative": []},
+   "mediators": ["topK", "过滤条件严格度", "查询改写质量"], "relation_type": "nonlinear",
+   "properties": [], "contrast_set": [],
+   "materials_required": ["upper", "lower", "factor", "relation", "verify"],
+   "mastery": {"level": 0, "evidence": []}}],
+ "deps": [{"from": "sm1", "to": "sm3", "kind": "required"},
+          {"from": "sm2", "to": "sm3", "kind": "required"}],
+ "entry": ["sm1", "sm2"], "exit": ["sm3"],
+ "four_dim": {"origin": "generated", "direction": "bottom_up", "agent": "architect", "reuse": null},
+ "status": "draft"}"""
 
 
 @dataclass

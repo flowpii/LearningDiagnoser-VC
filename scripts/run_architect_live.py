@@ -27,7 +27,7 @@ def explain_missing_key(detail: str) -> None:
     print(f"无法启动：{detail}", file=sys.stderr)
     print(
         "请配置凭据（三选一，源码里不要写 key）：\n"
-        f"  1) 新建 {ROOT / '.env'}，内容一行：DEEPSEEK_API_KEY=sk-...\n"
+        f"  1) {ROOT / '.env'} 里写一行 DEEPSEEK_API_KEY=sk-...（行首不能有 #）\n"
         '  2) PowerShell: setx DEEPSEEK_API_KEY "sk-..." 然后重开终端\n'
         "  3) PyCharm 运行配置 → Environment variables 里填 DEEPSEEK_API_KEY",
         file=sys.stderr,
