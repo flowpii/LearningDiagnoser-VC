@@ -40,6 +40,12 @@ def test_api_key_reads_env(monkeypatch):
     assert config.api_key() == "placeholder-for-test"
 
 
+def test_api_key_env_is_a_variable_name_not_the_key():
+    """API_KEY_ENV 存的是环境变量的名字。把 key 填这里，程序会去找一个叫 sk-... 的变量，永远取不到。"""
+    assert config.API_KEY_ENV == "DEEPSEEK_API_KEY"
+    assert not config.API_KEY_ENV.startswith("sk-")
+
+
 def test_settings_keeps_no_credential_attribute():
     """凭据不挂在 Settings 上：配置对象只放可公开的运行参数。"""
     names = {name for name in dir(config.Settings) if not name.startswith("_")}

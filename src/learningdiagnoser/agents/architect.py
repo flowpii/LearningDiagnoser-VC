@@ -7,14 +7,17 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, cast
 
-from learningdiagnoser.core.config import MAX_ERRORS_IN_PROMPT, settings
-from learningdiagnoser.core.exceptions import LlmError
+from learningdiagnoser.core.config import (
+    BACKOFF_BASE_SECONDS,
+    MAX_ERRORS_IN_PROMPT,
+    settings,
+)
+from learningdiagnoser.core.exceptions import LlmError, RetryableLlmError
 from learningdiagnoser.core.llm import LlmClient
 from learningdiagnoser.core.retry import call_with_backoff
 from learningdiagnoser.schema.issue import Issue
 from learningdiagnoser.validators.target_graph_rules import validate_target_graph
 
-BACKOFF_BASE_SECONDS = 0.5
 MAX_ERROR_MESSAGE_CHARS = 120
 
 SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。
@@ -99,10 +102,10 @@ class Architect:
                 once,
                 attempts=settings.transport_attempts,
                 base=BACKOFF_BASE_SECONDS,
-                retry_on=(TimeoutError, json.JSONDecodeError),
+                retry_on=(TimeoutError, json.JSONDecodeError, RetryableLlmError),
                 sleep=self._sleep,
             )
-        except (TimeoutError, json.JSONDecodeError) as exc:
+        except (TimeoutError, json.JSONDecodeError, RetryableLlmError) as exc:
             raise LlmError(f"传输层重试耗尽：{exc!r}") from exc
         return graph, used["n"]
 

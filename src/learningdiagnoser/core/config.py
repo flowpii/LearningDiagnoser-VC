@@ -10,6 +10,9 @@ ENV_PREFIX = "LD_"
 # 两个 agent 回灌上一轮 Issue 时的展示上限：同一条契约只能写一处
 MAX_ERRORS_IN_PROMPT = 20
 
+# 传输重试的退避基数（秒）：第 n 次等待 base * 2**(n-1)
+BACKOFF_BASE_SECONDS = 0.5
+
 
 @dataclass(frozen=True)
 class Settings:

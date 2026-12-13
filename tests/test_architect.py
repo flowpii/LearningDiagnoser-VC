@@ -5,10 +5,26 @@ from pathlib import Path
 import pytest
 
 from learningdiagnoser.agents.architect import Architect, LlmError, Request, degrade, request_hash
+from learningdiagnoser.core.exceptions import RetryableLlmError
 from learningdiagnoser.core.llm import FakeLlm
 from learningdiagnoser.schema.issue import Issue
 
 DATA = Path(__file__).parent / "fixtures" / "gold"
+
+
+class FlakyLlm:
+    """前 failures 次丢可重试错误（429/5xx），之后交回正常载荷。"""
+
+    def __init__(self, failures: int, payload: str) -> None:
+        self.failures = failures
+        self.payload = payload
+        self.calls = 0
+
+    async def complete_json(self, *, system: str, user: str, schema_hint: str) -> str:
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise RetryableLlmError("DeepSeek 返回 HTTP 429（可重试）")
+        return self.payload
 
 
 def gold(name: str) -> str:
@@ -84,6 +100,31 @@ async def test_transport_exhausted_raises():
     arch, _ = make_architect(["坏", "坏", "坏"])
     with pytest.raises(LlmError):
         await arch.build(Request(knowledge="Hybrid 召回", learner_profile={}))
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_is_retried_not_semantic_retried():
+    """429 应该走传输重试（同一个 prompt 重发），而不是走语义重试（换 prompt 重写）。"""
+    fake = FlakyLlm(failures=2, payload=gold("gold_01_hybrid_recall.json"))
+
+    result = await Architect(fake, sleep=no_sleep).build(
+        Request(knowledge="Hybrid 召回", learner_profile={})
+    )
+
+    assert result.ok
+    assert result.transport_attempts == 3      # 2 次 429 + 1 次成功
+    assert result.semantic_attempts == 1       # 靶图一次就合法，没触发语义重试
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_exhausted_becomes_llm_error():
+    fake = FlakyLlm(failures=99, payload=gold("gold_01_hybrid_recall.json"))
+
+    with pytest.raises(LlmError, match="传输层重试耗尽"):
+        await Architect(fake, sleep=no_sleep).build(
+            Request(knowledge="Hybrid 召回", learner_profile={})
+        )
+    assert fake.calls == 3                     # 受 settings.transport_attempts 控制，不无限重试
 
 
 @pytest.mark.asyncio

@@ -7,8 +7,14 @@ from dataclasses import dataclass, field, fields
 from typing import Any
 
 from learningdiagnoser.agents.critic import Critic, CriticReport
-from learningdiagnoser.core.config import MAX_ERRORS_IN_PROMPT, settings
+from learningdiagnoser.core.config import (
+    BACKOFF_BASE_SECONDS,
+    MAX_ERRORS_IN_PROMPT,
+    settings,
+)
+from learningdiagnoser.core.exceptions import RetryableLlmError
 from learningdiagnoser.core.llm import LlmClient
+from learningdiagnoser.core.retry import call_with_backoff
 from learningdiagnoser.schema.issue import Issue
 from learningdiagnoser.schema.material import Material
 from learningdiagnoser.validators.material_rules import validate_material, validate_materials
@@ -165,12 +171,21 @@ class MaterialSmith:
     ) -> Material:
         issues: list[Issue] = []
         for _attempt in range(1, settings.semantic_retries + 2):
+            user = self._user_prompt(graph, diagnosis, shard, issues, hints)
+
+            async def once() -> str:
+                return await self._llm.complete_json(
+                    system=SYSTEM_PROMPT, user=user, schema_hint=MATERIAL_SCHEMA_HINT
+                )
+
             async with sem:
+                # 限流/网关错误在分片层重发；语义重试只管「材料不合法」，两者不混用
                 raw = await asyncio.wait_for(
-                    self._llm.complete_json(
-                        system=SYSTEM_PROMPT,
-                        user=self._user_prompt(graph, diagnosis, shard, issues, hints),
-                        schema_hint=MATERIAL_SCHEMA_HINT,
+                    call_with_backoff(
+                        once,
+                        attempts=settings.transport_attempts,
+                        base=BACKOFF_BASE_SECONDS,
+                        retry_on=(TimeoutError, RetryableLlmError),
                     ),
                     timeout=settings.shard_timeout_s,
                 )

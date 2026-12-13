@@ -19,7 +19,10 @@ from learningdiagnoser.core.config import (
     DEEPSEEK_MODEL_CHAT,
     api_key,
 )
-from learningdiagnoser.core.exceptions import LlmError
+from learningdiagnoser.core.exceptions import LlmError, RetryableLlmError
+
+# 这些状态码重发有意义（限流/网关/容量），其余 4xx 重发只会白烧配额
+RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 
 # (url, headers, body, timeout) -> (status, text)
 Transport = Callable[[str, Mapping[str, str], bytes, float], tuple[int, str]]
@@ -78,10 +81,13 @@ class DeepSeekLlm:
             # 交给 Architect 的传输重试：TimeoutError 是它显式重试的异常
             raise TimeoutError(f"DeepSeek 超时（{self._timeout_s}s）") from exc
         except urllib.error.URLError as exc:
-            raise LlmError(f"DeepSeek 连接失败：{exc.reason}") from exc
+            # 连接被重置、DNS 抖动：属于可重试范畴，交给退避重试
+            raise RetryableLlmError(f"DeepSeek 连接失败：{exc.reason}") from exc
 
+        if status in RETRYABLE_STATUS:
+            raise RetryableLlmError(f"DeepSeek 返回 HTTP {status}（可重试）：{text[:200]}")
         if status != 200:
-            # 只回显状态码与响应片段；headers 里有 key，绝不进异常文本
+            # 认证/参数错误：重试无意义，直接失败
             raise LlmError(f"DeepSeek 返回 HTTP {status}：{text[:200]}")
         return extract_content(text)
 

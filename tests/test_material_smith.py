@@ -12,6 +12,7 @@ from learningdiagnoser.agents.material_smith import (
     plan_verify_shards,
 )
 from learningdiagnoser.core.config import settings
+from learningdiagnoser.core.exceptions import RetryableLlmError
 from learningdiagnoser.core.llm import FakeLlm
 
 GRAPH = {
@@ -218,3 +219,26 @@ async def test_critic_scores_are_part_of_the_result(monkeypatch):
     assert set(result.critic.scores) == set(DIMENSION_KEYS)
     assert result.critic.passed is True
     assert result.fully_valid is True
+
+
+@pytest.mark.asyncio
+async def test_transient_rate_limit_is_retried_at_shard_level(monkeypatch):
+    """分片撞到 429 应该原地重发，而不是直接把该槽位降级成模板。"""
+    silence_rules(monkeypatch)
+    fake = FakeLlm()
+    real = fake.complete_json
+    failures = {"left": 1}
+
+    async def flaky(*, system: str, user: str, schema_hint: str) -> str:
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise RetryableLlmError("DeepSeek 返回 HTTP 429（可重试）")
+        return await real(system=system, user=user, schema_hint=schema_hint)
+
+    monkeypatch.setattr(fake, "complete_json", flaky)
+
+    result = await MaterialSmith(fake).build(GRAPH, {})
+
+    assert result.degraded == []                    # 没有槽位落模板
+    assert result.missing_slots == []
+    assert failures["left"] == 0                    # 重发确实发生了一次

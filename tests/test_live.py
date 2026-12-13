@@ -4,14 +4,15 @@
 """
 import json
 import os
+import urllib.error
 from collections.abc import Callable, Mapping
 from typing import Any
 
 import pytest
 
 from learningdiagnoser.core.env import load_dotenv, parse_dotenv
-from learningdiagnoser.core.exceptions import LlmError
-from learningdiagnoser.core.live import DeepSeekLlm, extract_content
+from learningdiagnoser.core.exceptions import LlmError, RetryableLlmError
+from learningdiagnoser.core.live import RETRYABLE_STATUS, DeepSeekLlm, extract_content
 
 Call = dict[str, Any]
 
@@ -66,8 +67,39 @@ async def test_http_error_becomes_llm_error_and_hides_key():
     assert "placeholder" not in text          # headers 里的 key 绝不能进异常文本
 
 
+async def test_rate_limit_is_retryable_but_auth_is_not():
+    """429/5xx 要能被退避重试捕获；401 重发一万次也是错的，必须是不可重试的 LlmError。"""
+    throttled = DeepSeekLlm(key="placeholder", transport=recording_transport(
+        [], status=429, body='{"error":"rate limited"}'))
+    with pytest.raises(RetryableLlmError):
+        await throttled.complete_json(system="S", user="U", schema_hint="{}")
+
+    unauthorized = DeepSeekLlm(key="placeholder", transport=recording_transport(
+        [], status=401, body='{"error":"invalid api key"}'))
+    with pytest.raises(LlmError) as exc:
+        await unauthorized.complete_json(system="S", user="U", schema_hint="{}")
+    assert not isinstance(exc.value, RetryableLlmError)
+
+
+@pytest.mark.parametrize("status", sorted(RETRYABLE_STATUS))
+async def test_every_declared_status_is_retryable(status: int):
+    llm = DeepSeekLlm(key="placeholder", transport=recording_transport(
+        [], status=status, body="{}"))
+
+    with pytest.raises(RetryableLlmError):
+        await llm.complete_json(system="S", user="U", schema_hint="{}")
+
+
+async def test_connection_error_is_retryable():
+    llm = DeepSeekLlm(key="placeholder", transport=recording_transport(
+        [], raises=urllib.error.URLError("connection reset")))
+
+    with pytest.raises(RetryableLlmError):
+        await llm.complete_json(system="S", user="U", schema_hint="{}")
+
+
 async def test_timeout_is_reraised_for_transport_retry():
-    """Architect 的传输重试只认 TimeoutError / JSONDecodeError，别把它包成 LlmError。"""
+    """Architect 的传输重试只认 TimeoutError / 可重试错误，超时不能包成最终失败。"""
     calls: list[Call] = []
     llm = DeepSeekLlm(key="placeholder", transport=recording_transport(
         calls, raises=TimeoutError("read timed out")))
