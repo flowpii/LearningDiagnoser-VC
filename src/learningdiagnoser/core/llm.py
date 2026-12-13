@@ -88,12 +88,26 @@ def _material_payload(body: dict[str, Any]) -> str:
     )
 
 
+DEFAULT_REVIEW_SCORE = 4.0
+
+
+def _review_payload(body: dict[str, Any], overrides: dict[str, float]) -> str:
+    """评审请求的回显：维度名由调用方在 prompt 里给出，core 因此不必认识 agents.critic。"""
+    dims = [str(name) for name in (body.get("dimensions") or [])] or list(overrides)
+    return json.dumps(
+        {"scores": {name: overrides.get(name, DEFAULT_REVIEW_SCORE) for name in dims}},
+        ensure_ascii=False,
+    )
+
+
 class FakeLlm:
-    """测试替身，两种取数模式：
+    """测试替身，三种取数模式：
 
     - 队列模式：传了 payloads 就按顺序返回；队列见底后再被调用即 AssertionError，
       用来抓「调用次数超出预期」。
-    - 回显模式：没传 payloads 时，按请求里的 submodel / material_type 造一份材料，
+    - 评审回显：请求里带 materials 时，按请求给出的维度名回显分数（默认 4.0，
+      可用 review_scores 逐维压低），供 Critic 与材料流水线联调。
+    - 材料回显：按请求里的 submodel / material_type 造一份材料，
       供 MaterialSmith 这类 fan-out 编排测试使用。
 
     无论哪种模式都记录 calls（原始 user 串 + 解析后的字段）、统计 inflight / peak，
@@ -106,10 +120,12 @@ class FakeLlm:
         *,
         delay: float = 0.01,
         fail_on: Iterable[str] = (),
+        review_scores: dict[str, float] | None = None,
     ) -> None:
         self.payloads = list(payloads or [])
         self.delay = delay
         self.fail_on = set(fail_on)
+        self.review_scores = dict(review_scores or {})
         self.calls: list[dict[str, Any]] = []
         self.inflight = 0
         self.peak = 0
@@ -129,6 +145,8 @@ class FakeLlm:
                 raise RuntimeError("模型超时")
             if self.payloads:
                 return self.payloads.pop(0)
+            if "materials" in body:          # 评审请求：按维度回显分数
+                return _review_payload(body, self.review_scores)
             if shard is not None:
                 return _material_payload(body)
             raise AssertionError("FakeLlm 调用次数超出预期")

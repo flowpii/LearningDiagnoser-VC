@@ -21,6 +21,8 @@ async def main() -> int:
     print(f"必填槽位 {len(result.expected_slots)} 个，generated 材料 {generated} 条")
     print(f"缺槽位 {result.missing_slots}")
     print(f"整组 Issue {[f'{i.rule}:{i.code}' for i in result.issues]}")
+    critic = result.critic
+    print(f"Critic passed={critic.passed if critic else None}")
     print(f"fully_valid={result.fully_valid}")
     return 0 if result.fully_valid else 1
 

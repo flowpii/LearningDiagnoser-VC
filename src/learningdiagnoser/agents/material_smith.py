@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass, field, fields
 from typing import Any
 
+from learningdiagnoser.agents.critic import Critic, CriticReport
 from learningdiagnoser.core.config import settings
 from learningdiagnoser.core.llm import LlmClient
 from learningdiagnoser.schema.issue import Issue
@@ -45,6 +46,7 @@ class MaterialResult:
     degraded: list[str] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
     expected_slots: list[str] = field(default_factory=list)
+    critic: CriticReport | None = None
 
     @property
     def ok(self) -> bool:
@@ -59,12 +61,13 @@ class MaterialResult:
 
     @property
     def fully_valid(self) -> bool:
-        """整套层面：无 Issue，且每个必填槽位都拿到了 generated 材料。
+        """整套层面：无 Issue、必填槽位全拿到 generated 材料，且语义评审通过。
 
-        `ok` 只反映逐片结果，不反映整套齐全；两者分开，避免「分片都合法、
-        整套缺一半」被静默放行。
+        `ok` 只反映逐片结果，不反映整套齐全；`issues` 只放 M 规则，C 规则在 `critic` 里，
+        两者分开存，避免「规则全过但语义没眼看」被静默放行。
         """
-        return bool(self.expected_slots) and not self.issues and not self.missing_slots
+        return (bool(self.expected_slots) and not self.issues and not self.missing_slots
+                and self.critic is not None and self.critic.passed)
 
 
 def plan_explain_shards(graph: dict[str, Any]) -> list[Shard]:
@@ -110,8 +113,10 @@ def parse_material(raw: str) -> Material:
 
 
 class MaterialSmith:
-    def __init__(self, llm: LlmClient) -> None:
+    def __init__(self, llm: LlmClient, *, critic: Critic | None = None) -> None:
         self._llm = llm
+        # 默认用同一个客户端做语义评审；需要单独打分器时直接注入
+        self._critic = critic if critic is not None else Critic(llm)
 
     async def build(self, graph: dict[str, Any], diagnosis: dict[str, Any]) -> MaterialResult:
         result = MaterialResult()
@@ -135,6 +140,8 @@ class MaterialSmith:
         result.expected_slots = [s.material_id for s in stage1_shards + stage2_shards]
         # M1 / M2 / M8 只有拿到整组材料才判得了，必须在这里补一次
         result.issues = validate_materials(graph, result.materials)
+        # 四道闸门的第三道：规则只能证伪结构，语义得由 Critic 打分
+        result.critic = await self._critic.review(graph, result.materials)
         return result
 
     def _collect(self, result: MaterialResult, shards: list[Shard],

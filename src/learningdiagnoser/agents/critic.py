@@ -72,6 +72,8 @@ class Critic:
     def _user_prompt(self, graph: dict[str, Any], materials: list[Material]) -> str:
         payload = {
             "knowledge_class": graph.get("knowledge_class"),
+            # 显式给出待评维度：模型只许在这六个键上打分，注入的替身也靠它回显
+            "dimensions": list(DIMENSION_KEYS),
             "submodels": [
                 {"id": sub.get("id"), "role": sub.get("role"), "model_type": sub.get("model_type"),
                  "materials_required": sub.get("materials_required")}

@@ -4,6 +4,7 @@ import json
 import pytest
 
 from learningdiagnoser.agents import material_smith as ms
+from learningdiagnoser.agents.critic import DIMENSION_KEYS, Critic
 from learningdiagnoser.agents.material_smith import (
     Material,
     MaterialSmith,
@@ -91,7 +92,7 @@ async def test_verify_prompt_carries_existing_titles(monkeypatch):
     silence_rules(monkeypatch)
     fake = FakeLlm()
     await MaterialSmith(fake).build(GRAPH, {})
-    verify_calls = [c for c in fake.calls if c["material_type"] == "verify"]
+    verify_calls = [c for c in fake.calls if c.get("material_type") == "verify"]
     assert verify_calls
     assert all("existing_examples" in c for c in verify_calls)
     assert all("instruction" in c for c in verify_calls)
@@ -188,3 +189,32 @@ async def test_bad_slot_falls_back_to_template_without_touching_others(monkeypat
     assert result.missing_slots == ["mat_sm1_positive_2"]
     assert result.fully_valid is False
     assert len([m for m in result.materials if m.source == "generated"]) == 11
+
+
+# ---------- Critic 接入：结构全过不等于可以交付 ----------
+@pytest.mark.asyncio
+async def test_critic_is_wired_and_blocks_fully_valid(monkeypatch):
+    """单维低分的评审必须能把整套从「fully_valid」拉下来，而 M 规则依旧全过。"""
+    silence_rules(monkeypatch)
+    failing = Critic(FakeLlm(review_scores={"alignment": 2.0}))
+
+    result = await MaterialSmith(FakeLlm(), critic=failing).build(GRAPH, {})
+
+    assert result.issues == []                                    # M1–M8 全过
+    assert result.missing_slots == []
+    assert result.critic is not None and result.critic.passed is False
+    assert [i.rule for i in result.critic.issues] == ["C1"]
+    assert result.fully_valid is False
+
+
+@pytest.mark.asyncio
+async def test_critic_scores_are_part_of_the_result(monkeypatch):
+    """默认评审走同一个 client：六维全过时 fully_valid 仍为 True，且分数六键齐备。"""
+    silence_rules(monkeypatch)
+
+    result = await MaterialSmith(FakeLlm()).build(GRAPH, {})
+
+    assert result.critic is not None
+    assert set(result.critic.scores) == set(DIMENSION_KEYS)
+    assert result.critic.passed is True
+    assert result.fully_valid is True
