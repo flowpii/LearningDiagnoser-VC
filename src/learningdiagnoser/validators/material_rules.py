@@ -1,7 +1,10 @@
 """材料校验器：M1–M8。单条材料用 validate_material，整组用 validate_materials。"""
 from __future__ import annotations
 
-from m0.validator.target_graph import Issue, _issue, check_factor_binding  # noqa: F401
+from typing import Any
+
+from learningdiagnoser.schema.issue import Issue, issue as _issue
+from learningdiagnoser.validators.target_graph_rules import check_factor_binding
 
 POSITIVE_MIN = 3
 NEGATIVE_MIN = 2
@@ -34,15 +37,15 @@ def _jaccard(a: str, b: str) -> float:
     return len(x & y) / len(x | y)
 
 
-def _submodel(graph: dict, submodel_id: str) -> dict | None:
+def _submodel(graph: dict[str, Any], submodel_id: str) -> dict[str, Any] | None:
     for s in graph.get("submodels") or []:
-        if s.get("id") == submodel_id:
+        if isinstance(s, dict) and s.get("id") == submodel_id:
             return s
     return None
 
 
 # ---------------- 单条材料 ----------------
-def validate_material(graph: dict, material) -> list[Issue]:
+def validate_material(graph: dict[str, Any], material: Any) -> list[Issue]:
     """逐片校验：M2b / M3 / M4 / M5 / M7。material 可以是 dataclass 或 dict。"""
     m = material.__dict__ if hasattr(material, "__dict__") else material
     out: list[Issue] = []
@@ -96,7 +99,7 @@ def validate_material(graph: dict, material) -> list[Issue]:
 
 
 # ---------------- 整组材料 ----------------
-def validate_materials(graph: dict, materials: list) -> list[Issue]:
+def validate_materials(graph: dict[str, Any], materials: list[Any]) -> list[Issue]:
     """整组校验：M1 类型齐全 / M2 数量下限 / M6 因素变量 / M8 验证去重 + 每条单条规则。"""
     items = [m.__dict__ if hasattr(m, "__dict__") else m for m in materials]
     out: list[Issue] = []
@@ -139,5 +142,5 @@ def validate_materials(graph: dict, materials: list) -> list[Issue]:
     return out
 
 
-def is_clean(graph: dict, materials: list) -> bool:
+def is_clean(graph: dict[str, Any], materials: list[Any]) -> bool:
     return not validate_materials(graph, materials)

@@ -4,47 +4,39 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass, field, fields
-from typing import Protocol
+from typing import Any
 
-from m0.validator.material import (
-    Issue,
-    check_factor_binding,
-    validate_material,
-    validate_materials,
-)
+from learningdiagnoser.core.config import settings
+from learningdiagnoser.core.llm import LlmClient
+from learningdiagnoser.schema.issue import Issue
+from learningdiagnoser.schema.material import Material
+from learningdiagnoser.validators.material_rules import validate_material, validate_materials
+from learningdiagnoser.validators.target_graph_rules import check_factor_binding
 
-MAX_CONCURRENCY = 6
-MAX_REWRITE = 2
-SHARD_TIMEOUT_SECONDS = 30.0
 MAX_ERRORS_IN_PROMPT = 20
 VERIFY = "verify"
 
+# 每类材料的最少条数：不足这个数，M2 无论如何过不了
+MIN_COUNT = {"positive": 3, "negative": 2}
+DEFAULT_MIN_COUNT = 1
 
-class LlmClient(Protocol):
-    async def complete_json(self, *, system: str, user: str, schema_hint: str) -> str:
-        ...
+
+def min_count(material_type: str) -> int:
+    return MIN_COUNT.get(material_type, DEFAULT_MIN_COUNT)
 
 
 @dataclass(frozen=True)
 class Shard:
+    """一个槽位 = 一条材料。同一子模型的同类材料按 slot 展开成多片，
+    否则「一片只产一条」永远凑不满 M2 的正例 3 / 负例 2。"""
+
     submodel_id: str
     type: str
+    slot: int = 0
 
-
-@dataclass
-class Material:
-    material_id: str
-    submodel_id: str
-    type: str
-    title: str
-    content: str
-    align: dict = field(default_factory=dict)
-    causal: dict | None = None
-    source: str = "generated"          # generated | template
-    warnings: list[str] = field(default_factory=list)
-    # 只有 factor / relation 材料会用到；缺了它们，M6 与 M7 拿不到材料侧声明
-    variables: list[str] = field(default_factory=list)
-    relation_type: str | None = None
+    @property
+    def material_id(self) -> str:
+        return f"mat_{self.submodel_id}_{self.type}_{self.slot + 1}"
 
 
 @dataclass
@@ -52,6 +44,7 @@ class MaterialResult:
     materials: list[Material] = field(default_factory=list)
     degraded: list[str] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
+    expected_slots: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -59,32 +52,42 @@ class MaterialResult:
         return not self.degraded
 
     @property
-    def fully_valid(self) -> bool:
-        """整套层面：M1 齐全 / M2 数量下限 / M8 去重 也全过。
+    def missing_slots(self) -> list[str]:
+        """必填槽位里没能拿到 generated 材料的那些（模板兜底、分片异常都算缺）。"""
+        generated = {m.material_id for m in self.materials if m.source == "generated"}
+        return [slot for slot in self.expected_slots if slot not in generated]
 
-        `ok` 只反映单片结果，不反映整套齐全；两者分开，避免「分片都合法、
+    @property
+    def fully_valid(self) -> bool:
+        """整套层面：无 Issue，且每个必填槽位都拿到了 generated 材料。
+
+        `ok` 只反映逐片结果，不反映整套齐全；两者分开，避免「分片都合法、
         整套缺一半」被静默放行。
         """
-        return self.ok and not self.issues
+        return bool(self.expected_slots) and not self.issues and not self.missing_slots
 
 
-def plan_explain_shards(graph: dict) -> list[Shard]:
-    """阶段一：除 verify 外的全部材料。"""
+def plan_explain_shards(graph: dict[str, Any]) -> list[Shard]:
+    """阶段一：除 verify 外的全部材料，按 MIN_COUNT 展开成多槽位。"""
     shards: list[Shard] = []
     for sub in graph.get("submodels") or []:
         for t in sub.get("materials_required") or []:
-            if t != VERIFY:
-                shards.append(Shard(sub["id"], t))
+            if t == VERIFY:
+                continue
+            for slot in range(min_count(t)):
+                shards.append(Shard(sub["id"], t, slot))
     return shards
 
 
-def plan_verify_shards(graph: dict) -> list[Shard]:
+def plan_verify_shards(graph: dict[str, Any]) -> list[Shard]:
     """阶段二：只出 verify，输入依赖阶段一的产物标题。"""
-    return [
-        Shard(sub["id"], VERIFY)
-        for sub in graph.get("submodels") or []
-        if VERIFY in (sub.get("materials_required") or [])
-    ]
+    shards: list[Shard] = []
+    for sub in graph.get("submodels") or []:
+        if VERIFY not in (sub.get("materials_required") or []):
+            continue
+        for slot in range(min_count(VERIFY)):
+            shards.append(Shard(sub["id"], VERIFY, slot))
+    return shards
 
 
 def summarize_for_verify(materials: list[Material]) -> dict[str, list[str]]:
@@ -110,9 +113,9 @@ class MaterialSmith:
     def __init__(self, llm: LlmClient) -> None:
         self._llm = llm
 
-    async def build(self, graph: dict, diagnosis: dict) -> MaterialResult:
+    async def build(self, graph: dict[str, Any], diagnosis: dict[str, Any]) -> MaterialResult:
         result = MaterialResult()
-        sem = asyncio.Semaphore(MAX_CONCURRENCY)
+        sem = asyncio.Semaphore(settings.max_concurrency)
 
         stage1_shards = plan_explain_shards(graph)
         stage1 = await asyncio.gather(
@@ -129,30 +132,33 @@ class MaterialSmith:
         )
         self._collect(result, stage2_shards, stage2)
 
+        result.expected_slots = [s.material_id for s in stage1_shards + stage2_shards]
         # M1 / M2 / M8 只有拿到整组材料才判得了，必须在这里补一次
         result.issues = validate_materials(graph, result.materials)
         return result
 
     def _collect(self, result: MaterialResult, shards: list[Shard],
-                 outcomes: list) -> list[Material]:
+                 outcomes: list[Any]) -> list[Material]:
         kept: list[Material] = []
         for shard, outcome in zip(shards, outcomes):
             if isinstance(outcome, Exception):
-                result.degraded.append(f"{shard.submodel_id}/{shard.type}: {outcome!r}")
+                result.degraded.append(
+                    f"{shard.submodel_id}/{shard.type}/{shard.slot + 1}: {outcome!r}"
+                )
                 continue
             if outcome.source == "template":
-                result.degraded.append(f"{shard.submodel_id}/{shard.type}: 模板兜底")
+                result.degraded.append(f"{shard.submodel_id}/{shard.type}/{shard.slot + 1}: 模板兜底")
             result.materials.append(outcome)
             if outcome.type != VERIFY:
                 kept.append(outcome)
         return kept
 
     async def _make(
-        self, graph: dict, diagnosis: dict, shard: Shard,
-        sem: asyncio.Semaphore, hints: dict | None = None,
+        self, graph: dict[str, Any], diagnosis: dict[str, Any], shard: Shard,
+        sem: asyncio.Semaphore, hints: dict[str, list[str]] | None = None,
     ) -> Material:
         issues: list[Issue] = []
-        for _attempt in range(1, MAX_REWRITE + 2):
+        for _attempt in range(1, settings.semantic_retries + 2):
             async with sem:
                 raw = await asyncio.wait_for(
                     self._llm.complete_json(
@@ -160,9 +166,11 @@ class MaterialSmith:
                         user=self._user_prompt(graph, diagnosis, shard, issues, hints),
                         schema_hint=MATERIAL_SCHEMA_HINT,
                     ),
-                    timeout=SHARD_TIMEOUT_SECONDS,
+                    timeout=settings.shard_timeout_s,
                 )
             material = parse_material(raw)
+            # 槽位由编排决定，不让模型自己编号（否则多槽位很容易撞车）
+            material.material_id = shard.material_id
             issues = validate_material(graph, material)
             if material.type == "factor":
                 issues += check_factor_binding(graph, material.__dict__)
@@ -170,13 +178,15 @@ class MaterialSmith:
                 return material
         return template_fallback(shard, issues)
 
-    def _user_prompt(self, graph: dict, diagnosis: dict, shard: Shard,
-                     issues: list[Issue], hints: dict | None) -> str:
+    def _user_prompt(self, graph: dict[str, Any], diagnosis: dict[str, Any], shard: Shard,
+                     issues: list[Issue], hints: dict[str, list[str]] | None) -> str:
         sub = next(s for s in graph["submodels"] if s["id"] == shard.submodel_id)
-        payload: dict = {
+        payload: dict[str, Any] = {
             "submodel": sub,
             "diagnosis": diagnosis,
             "material_type": shard.type,
+            "slot": shard.slot,
+            "material_id": shard.material_id,
         }
         if hints:
             payload["existing_examples"] = hints.get(shard.submodel_id, [])
@@ -201,7 +211,7 @@ variables[]（仅 factor）, relation_type（仅 relation，须与靶图同名�
 def template_fallback(shard: Shard, issues: list[Issue]) -> Material:
     """兜底材料：可用但显式标注未通过校验，绝不冒充 generated。"""
     return Material(
-        material_id=f"tpl_{shard.submodel_id}_{shard.type}",
+        material_id=f"tpl_{shard.submodel_id}_{shard.type}_{shard.slot + 1}",
         submodel_id=shard.submodel_id,
         type=shard.type,
         title=f"[待补]{shard.type}:{shard.submodel_id}",

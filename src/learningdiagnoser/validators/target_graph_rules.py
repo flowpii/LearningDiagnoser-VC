@@ -1,8 +1,10 @@
 """M0 靶图校验器：R0–R7 纯函数，无 IO、无 LLM、无全局状态。"""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
+
+# Issue / issue 定义在 schema 层，此处 re-export，从本模块导入 Issue 的旧用法保持不变
+from learningdiagnoser.schema.issue import Issue, issue as _issue
 
 KNOWLEDGE_CLASSES = {"concept_only", "relation_with_context"}
 ROLES = {"input_concept", "output_concept", "relation"}
@@ -22,33 +24,21 @@ REQUIRED_BY_MODEL = {
 MAX_SUBMODELS = 7
 
 
-@dataclass(frozen=True)
-class Issue:
-    rule: str
-    code: str
-    path: str
-    message: str
-
-
-def _issue(rule: str, code: str, path: str, message: str) -> Issue:
-    return Issue(rule=rule, code=code, path=path, message=message)
-
-
-def _submodels(g: dict) -> list[dict]:
+def _submodels(g: dict[str, Any]) -> list[dict[str, Any]]:
     subs = g.get("submodels")
     return [s for s in subs if isinstance(s, dict)] if isinstance(subs, list) else []
 
 
-def _deps(g: dict) -> list[dict]:
+def _deps(g: dict[str, Any]) -> list[dict[str, Any]]:
     deps = g.get("deps")
     return [d for d in deps if isinstance(d, dict)] if isinstance(deps, list) else []
 
 
-def _by_id(g: dict) -> dict[str, dict]:
+def _by_id(g: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {s["id"]: s for s in _submodels(g) if isinstance(s.get("id"), str)}
 
 
-def r0_knowledge_class(g: dict) -> list[Issue]:
+def r0_knowledge_class(g: dict[str, Any]) -> list[Issue]:
     kc = g.get("knowledge_class")
     if kc not in KNOWLEDGE_CLASSES:
         return [_issue("R0", "knowledge_class_invalid", "/knowledge_class",
@@ -56,7 +46,7 @@ def r0_knowledge_class(g: dict) -> list[Issue]:
     return []
 
 
-def r1_topology(g: dict) -> list[Issue]:
+def r1_topology(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     subs = _submodels(g)
     if not subs:
@@ -85,11 +75,11 @@ def r1_topology(g: dict) -> list[Issue]:
     edges: list[tuple[str, str]] = []
     for i, d in enumerate(_deps(g)):
         a, b = d.get("from"), d.get("to")
-        if a not in ids or b not in ids:
+        if isinstance(a, str) and isinstance(b, str) and a in ids and b in ids:
+            edges.append((a, b))
+        else:
             out.append(_issue("R1", "dep_endpoint_missing", f"/deps/{i}",
                              f"依赖端点不存在：{a!r} -> {b!r}"))
-        else:
-            edges.append((a, b))
         if d.get("kind") not in {"required", "soft"}:
             out.append(_issue("R1", "dep_kind_invalid", f"/deps/{i}/kind", "kind 必须是 required 或 soft"))
 
@@ -129,7 +119,7 @@ def r1_topology(g: dict) -> list[Issue]:
     return out
 
 
-def r2_negative(g: dict) -> list[Issue]:
+def r2_negative(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     for i, s in enumerate(_submodels(g)):
         if s.get("model_type") != "discriminative":
@@ -145,7 +135,7 @@ def r2_negative(g: dict) -> list[Issue]:
     return out
 
 
-def r3_relation_type(g: dict) -> list[Issue]:
+def r3_relation_type(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     for i, s in enumerate(_submodels(g)):
         if s.get("model_type") != "associative":
@@ -157,7 +147,7 @@ def r3_relation_type(g: dict) -> list[Issue]:
     return out
 
 
-def r4_mediators(g: dict) -> list[Issue]:
+def r4_mediators(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     for i, s in enumerate(_submodels(g)):
         if s.get("model_type") != "associative":
@@ -170,7 +160,7 @@ def r4_mediators(g: dict) -> list[Issue]:
     return out
 
 
-def r5_contrast(g: dict) -> list[Issue]:
+def r5_contrast(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     kc = g.get("knowledge_class")
     for i, s in enumerate(_submodels(g)):
@@ -188,7 +178,7 @@ def r5_contrast(g: dict) -> list[Issue]:
     return out
 
 
-def r6_acyclic_and_size(g: dict) -> list[Issue]:
+def r6_acyclic_and_size(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     subs = _submodels(g)
     if len(subs) > MAX_SUBMODELS:
@@ -198,7 +188,7 @@ def r6_acyclic_and_size(g: dict) -> list[Issue]:
     graph: dict[str, list[str]] = {sid: [] for sid in ids}
     for d in _deps(g):
         a, b = d.get("from"), d.get("to")
-        if a in ids and b in ids:
+        if isinstance(a, str) and isinstance(b, str) and a in ids and b in ids:
             graph[a].append(b)
 
     WHITE, GRAY, BLACK = 0, 1, 2
@@ -225,7 +215,7 @@ def r6_acyclic_and_size(g: dict) -> list[Issue]:
     return out
 
 
-def r7_materials(g: dict) -> list[Issue]:
+def r7_materials(g: dict[str, Any]) -> list[Issue]:
     out: list[Issue] = []
     for i, s in enumerate(_submodels(g)):
         p = f"/submodels/{i}/materials_required"
@@ -238,39 +228,41 @@ def r7_materials(g: dict) -> list[Issue]:
             out.append(_issue("R7", "material_type_unknown", p, f"未知材料类型：{sorted(unknown)}"))
         if "verify" not in mats:
             out.append(_issue("R7", "verify_required", p, "任何子模型都必须包含 verify"))
-        missing = REQUIRED_BY_MODEL.get(s.get("model_type"), set()) - set(mats)
+        mt = s.get("model_type")
+        missing = REQUIRED_BY_MODEL.get(mt if isinstance(mt, str) else "", set()) - set(mats)
         if missing:
             out.append(_issue("R7", "material_required_missing", p,
                              f"{s.get('model_type')} 缺少必备材料：{sorted(missing)}"))
     return out
 
 
-RULES: tuple[Callable[[dict], list[Issue]], ...] = (
+RULES: tuple[Callable[[dict[str, Any]], list[Issue]], ...] = (
     r0_knowledge_class, r1_topology, r2_negative, r3_relation_type,
     r4_mediators, r5_contrast, r6_acyclic_and_size, r7_materials,
 )
 
 
-def validate_target_graph(g: dict) -> list[Issue]:
+def validate_target_graph(g: dict[str, Any]) -> list[Issue]:
     issues: list[Issue] = []
     for rule in RULES:
         issues.extend(rule(g))
     return issues
 
 
-def is_valid(g: dict) -> bool:
+def is_valid(g: dict[str, Any]) -> bool:
     return not validate_target_graph(g)
 
 
-def rules_hit(g: dict) -> list[str]:
+def rules_hit(g: dict[str, Any]) -> list[str]:
     return sorted({i.rule for i in validate_target_graph(g)})
 
 
-def check_factor_binding(g: dict, material: dict) -> list[Issue]:
+def check_factor_binding(g: dict[str, Any], material: dict[str, Any]) -> list[Issue]:
     """R4 跨材料部分：factor 材料的变量必须落在对应 relation 的 mediators 内。"""
     if material.get("type") != "factor":
         return []
-    sub = _by_id(g).get(material.get("submodel_id"))
+    sid = material.get("submodel_id")
+    sub = _by_id(g).get(sid) if isinstance(sid, str) else None
     if sub is None or sub.get("model_type") != "associative":
         return [_issue("R4", "factor_submodel_missing", "/materials",
                       "factor 材料找不到对应的联结模型")]

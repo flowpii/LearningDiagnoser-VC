@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Sequence
 
 DIMS = ("D1", "D2", "D3", "D4")
 LEGAL_RATE_TARGET = 0.95
@@ -12,7 +14,7 @@ KAPPA_TARGET = 0.60
 D1D3_AGREEMENT_TARGET = 0.80
 
 
-def to_level(score) -> str:
+def to_level(score: int | str | None) -> str:
     """分数折成三档再算 κ：避免 1–5 分被当成连续量虚抬一致性。"""
     if score is None or score == "n/a":
         return "na"
@@ -33,19 +35,28 @@ def cohen_kappa(a: list[str], b: list[str]) -> float | None:
     return (po - pe) / (1 - pe)
 
 
-def legal_rate(records: list[dict]) -> float | None:
-    scored = [r for r in records if r.get("expected_class") != "rejected"]
+def scored_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """剔除 rejected：它们没有靶图，不进合法率分母，也不参与一致性统计。"""
+    return [r for r in records if r.get("expected_class") != "rejected"]
+
+
+def legal_rate(records: list[dict[str, Any]]) -> float | None:
+    scored = scored_records(records)
     if not scored:
         return None
     return sum(1 for r in scored if r.get("legal")) / len(scored)
 
 
-def agreement_rate(records: list[dict], dims=("D1", "D3"), tol: int = 1) -> float | None:
+def agreement_rate(records: list[dict[str, Any]], dims: tuple[str, ...] = ("D1", "D3"),
+                   tol: int = 1) -> float | None:
+    scored = scored_records(records)
+    if not scored:
+        return None
+    if not all(r.get("labels_a") and r.get("labels_b") for r in scored):
+        return None      # 缺第二标注者就整体不给数，绝不拿子集凑一个好看的百分比
     pairs = []
-    for r in records:
-        a, b = r.get("labels_a") or {}, r.get("labels_b") or {}
-        if not a or not b:
-            continue
+    for r in scored:
+        a, b = r["labels_a"], r["labels_b"]
         for d in dims:
             x, y = a.get(d), b.get(d)
             if x == "n/a" and y == "n/a":
@@ -86,21 +97,39 @@ class Report:
 
 def evaluate(path: str | Path) -> Report:
     records = json.loads(Path(path).read_text(encoding="utf-8"))
-    rejected = sum(1 for r in records if r.get("expected_class") == "rejected")
+    if not isinstance(records, list):
+        raise ValueError("eval_runs 的顶层必须是数组")
+    items: list[dict[str, Any]] = [r for r in records if isinstance(r, dict)]
+    scored = scored_records(items)
     kappa: dict[str, float | None] = {}
+    has_second_annotator = bool(scored) and all(
+        r.get("labels_a") and r.get("labels_b") for r in scored
+    )
     for d in ("D1", "D3"):
-        a = [to_level((r.get("labels_a") or {}).get(d)) for r in records]
-        b = [to_level((r.get("labels_b") or {}).get(d)) for r in records]
-        kappa[d] = cohen_kappa(a, b) if all((r.get("labels_a") and r.get("labels_b")) for r in records) else None
+        if not has_second_annotator:
+            kappa[d] = None      # 缺第二标注者：κ 无定义，不得回退成 1.0 / 0
+            continue
+        kappa[d] = cohen_kappa(
+            [to_level(r["labels_a"].get(d)) for r in scored],
+            [to_level(r["labels_b"].get(d)) for r in scored],
+        )
     return Report(
-        n_records=len(records),
-        n_rejected=rejected,
-        legal=legal_rate(records),
-        agreement=agreement_rate(records),
+        n_records=len(items),
+        n_rejected=len(items) - len(scored),
+        legal=legal_rate(items),
+        agreement=agreement_rate(items),
         kappa=kappa,
     )
 
 
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 1:
+        print("用法：python -m learningdiagnoser.eval.metrics <eval_runs.json>", file=sys.stderr)
+        return 2
+    print(evaluate(args[0]).render())
+    return 0
+
+
 if __name__ == "__main__":
-    import sys
-    print(evaluate(sys.argv[1]).render())
+    raise SystemExit(main())

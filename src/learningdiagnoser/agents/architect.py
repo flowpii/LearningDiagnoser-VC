@@ -5,12 +5,16 @@ import asyncio
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Awaitable, Callable, cast
 
-from m0.validator.target_graph import Issue, validate_target_graph
+from learningdiagnoser.core.config import settings
+from learningdiagnoser.core.exceptions import LlmError
+from learningdiagnoser.core.llm import LlmClient
+from learningdiagnoser.core.retry import call_with_backoff
+from learningdiagnoser.schema.issue import Issue
+from learningdiagnoser.validators.target_graph_rules import validate_target_graph
 
-MAX_TRANSPORT_ATTEMPTS = 3
-MAX_SEMANTIC_RETRIES = 2
+BACKOFF_BASE_SECONDS = 0.5
 MAX_ERRORS_IN_PROMPT = 20
 MAX_ERROR_MESSAGE_CHARS = 120
 
@@ -25,25 +29,16 @@ model_type ∈ {discriminative, associative}
 relation_type ∈ {constant, positive, negative, linear, nonlinear, proportional, inverse}"""
 
 
-class LlmError(Exception):
-    pass
-
-
-class LlmClient(Protocol):
-    async def complete_json(self, *, system: str, user: str, schema_hint: str) -> str:
-        ...
-
-
 @dataclass
 class Request:
     knowledge: str
-    learner_profile: dict
+    learner_profile: dict[str, Any]
     knowledge_class: str = "auto"
 
 
 @dataclass
 class ArchitectResult:
-    graph: dict
+    graph: dict[str, Any]
     status: str                      # ok | degraded | failed
     issues: list[Issue] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -57,16 +52,17 @@ class ArchitectResult:
 
 
 class Architect:
-    def __init__(self, llm: LlmClient, *, sleep=asyncio.sleep) -> None:
+    def __init__(self, llm: LlmClient,
+                 *, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
         self._llm = llm
         self._sleep = sleep
 
     async def build(self, req: Request) -> ArchitectResult:
         transport_total = 0
         issues: list[Issue] = []
-        graph: dict | None = None
+        graph: dict[str, Any] | None = None
 
-        for semantic_attempt in range(1, MAX_SEMANTIC_RETRIES + 2):
+        for semantic_attempt in range(1, settings.semantic_retries + 2):
             user = self._user_prompt(req, issues)
             graph, transport_used = await self._call_with_transport_retry(user)
             transport_total += transport_used
@@ -84,27 +80,35 @@ class Architect:
             status="degraded" if degraded else "failed",
             issues=issues,
             warnings=warnings,
-            semantic_attempts=MAX_SEMANTIC_RETRIES + 1,
+            semantic_attempts=settings.semantic_retries + 1,
             transport_attempts=transport_total,
             needs_human=need_human,
         )
 
-    async def _call_with_transport_retry(self, user: str) -> tuple[dict, int]:
-        last: Exception | None = None
-        for attempt in range(1, MAX_TRANSPORT_ATTEMPTS + 1):
-            try:
-                raw = await self._llm.complete_json(
-                    system=SYSTEM_PROMPT, user=user, schema_hint=SCHEMA_HINT
-                )
-                return json.loads(raw), attempt
-            except (TimeoutError, json.JSONDecodeError) as exc:
-                last = exc
-                if attempt < MAX_TRANSPORT_ATTEMPTS:
-                    await self._sleep(0.5 * 2 ** (attempt - 1))
-        raise LlmError(f"传输层重试耗尽：{last!r}")
+    async def _call_with_transport_retry(self, user: str) -> tuple[dict[str, Any], int]:
+        used = {"n": 0}
+
+        async def once() -> dict[str, Any]:
+            used["n"] += 1
+            raw = await self._llm.complete_json(
+                system=SYSTEM_PROMPT, user=user, schema_hint=SCHEMA_HINT
+            )
+            return cast(dict[str, Any], json.loads(raw))
+
+        try:
+            graph = await call_with_backoff(
+                once,
+                attempts=settings.transport_attempts,
+                base=BACKOFF_BASE_SECONDS,
+                retry_on=(TimeoutError, json.JSONDecodeError),
+                sleep=self._sleep,
+            )
+        except (TimeoutError, json.JSONDecodeError) as exc:
+            raise LlmError(f"传输层重试耗尽：{exc!r}") from exc
+        return graph, used["n"]
 
     def _user_prompt(self, req: Request, issues: list[Issue]) -> str:
-        base = {
+        base: dict[str, Any] = {
             "knowledge": req.knowledge,
             "learner_profile": req.learner_profile,
             "knowledge_class": req.knowledge_class,
@@ -123,7 +127,7 @@ class Architect:
         return json.dumps(base, ensure_ascii=False)
 
 
-def degrade(graph: dict, issues: list[Issue]) -> tuple[dict, list[str], bool]:
+def degrade(graph: dict[str, Any], issues: list[Issue]) -> tuple[dict[str, Any], list[str], bool]:
     """按 knowledge_class 降到最小可用靶图；拿不到任何模型时返回空图并要求人工。"""
     warnings = [f"本次拆分未通过完整性校验：{i.rule}:{i.code}" for i in issues[:5]]
     subs = [s for s in graph.get("submodels") or [] if isinstance(s, dict)]

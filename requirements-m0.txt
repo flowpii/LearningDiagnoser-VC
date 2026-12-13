@@ -1,4 +1,0 @@
-# M0 期依赖：标准库 + 测试/类型检查工具，刻意不引 Pydantic / LLM SDK
-pytest>=8.0
-pytest-asyncio>=0.23
-mypy>=1.8
