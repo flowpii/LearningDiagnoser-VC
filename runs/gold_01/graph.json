@@ -1,0 +1,96 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "Hybrid 召回",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否并行两路召回",
+          "两路结果是否合并后统一排序",
+          "是否同时包含向量通路与关键词/稀疏通路"
+        ],
+        "notes": "两路召回并行执行，结果合并后统一排序"
+      },
+      "output_space": {
+        "concept": "Hybrid 召回",
+        "negative": [
+          "单路向量召回"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "单路向量召回"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "单路向量召回",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否只有一条向量召回通路",
+          "是否无第二路召回结果参与合并"
+        ],
+        "notes": "仅依赖向量相似度一路召回"
+      },
+      "output_space": {
+        "concept": "单路向量召回",
+        "negative": [
+          "Hybrid 召回"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "Hybrid 召回"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm1",
+    "sm2"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

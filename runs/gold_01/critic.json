@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "scores": {
+    "alignment": 4.0,
+    "causal": 4.0,
+    "contrast": 4.0,
+    "abstraction": 4.0,
+    "anti_rote": 4.0,
+    "verify_unseen": 4.0
+  },
+  "issues": [],
+  "fully_valid": true,
+  "degraded": [],
+  "missing_slots": []
+}

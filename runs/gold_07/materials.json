@@ -1,0 +1,383 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：可作为「服用头孢类抗生素」判别依据的条件",
+    "content": "若行为描述中出现头孢类药物的典型名称（如头孢呋辛、头孢克肟、头孢曲松、头孢拉定等「头孢××」），或明确写出「吃了/输了头孢」「服用头孢类抗生素」等用药行为，且服药时间与饮酒时间接近，即可作为判别依据归入「服用头孢类抗生素」；反之，若只是服用维生素C、普通感冒药等非头孢药物，则不满足该判据。",
+    "align": {},
+    "causal": {
+      "cause": "出现头孢类药物典型名称或明确的头孢用药行为，且服药与饮酒时间接近",
+      "effect": "满足判据，归入「服用头孢类抗生素」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：头孢克肟胶囊服药记录",
+    "content": "某患者病历记录显示：昨日 20:00 口服头孢克肟胶囊 0.1 g，今日 19:30 参加聚餐并饮啤酒约 500 mL，随后出现面部潮红、心悸、恶心。该现象因「服用头孢类抗生素」这一行为成立而归入该概念：记录中明确出现头孢类药物的典型名称（头孢克肟）与口服用药行为，且服药时间与饮酒时间接近，符合输入信号要求。",
+    "align": {},
+    "causal": {
+      "cause": "病历中明确出现头孢类药物名称（头孢克肟）及口服用药行为，且服药与饮酒时间接近",
+      "effect": "因此归入「服用头孢类抗生素」这一概念，并可据此推测头孢配酒的毒性后果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：头孢配酒前的服药行为",
+    "content": "患者晚饭前服下两粒头孢克肟胶囊，随后在饭局上喝了半杯白酒，这属于服用头孢类抗生素。",
+    "align": {},
+    "causal": {
+      "cause": "患者实际吞服了头孢克肟胶囊，属于头孢类药物且服药时间与饮酒时间接近",
+      "effect": "因此归入服用头孢类抗生素"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：饭局前服下头孢克肟",
+    "content": "患者晚饭前因咽炎自行服下两粒头孢克肟胶囊，随后在饭局上喝了半杯白酒，这属于服用头孢类抗生素；其行为特征正是服用了头孢类抗生素，且服药时间与饮酒时间接近。",
+    "align": {},
+    "causal": {
+      "cause": "识别到患者实际吞服头孢克肟胶囊这一头孢类药物，且服药与饮酒时间接近",
+      "effect": "因此归入服用头孢类抗生素"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：饭局前服下头孢克肟",
+    "content": "患者自述晚饭前半小时吃了两粒头孢克肟胶囊，随后在饭局上喝了半杯白酒，这属于服用头孢类抗生素。",
+    "align": {},
+    "causal": {
+      "cause": "识别到「头孢克肟」这一头孢类典型药名，且存在明确服药行为与服药时间记录",
+      "effect": "因此归入服用头孢类抗生素"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：服用维生素C 不是服用头孢类抗生素",
+    "content": "某人饭后服用维生素C 泡腾片，这属于服用维生素C，不是服用头孢类抗生素。",
+    "align": {},
+    "causal": {
+      "cause": "所服药物为维生素C 而非头孢类药物，不满足头孢类抗生素的用药行为判据",
+      "effect": "因此不归入服用头孢类抗生素"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：服用普通感冒药不是服用头孢类抗生素",
+    "content": "某人因鼻塞流涕服用了一粒复方氨酚烷胺胶囊（普通感冒药），这属于服用普通感冒药，不是服用头孢类抗生素。",
+    "align": {},
+    "causal": {
+      "cause": "所服药物为复方氨酚烷胺胶囊，属于普通感冒药而非头孢类药物",
+      "effect": "因此不归入服用头孢类抗生素"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：头孢配酒与维生素C、感冒药",
+    "content": "正例：某人刚吃完头孢类抗生素（如头孢克肟）不久便饮酒，这属于「服用头孢类抗生素」并伴随饮酒风险场景；负例：某人服用维生素C或普通感冒药后饮酒，这属于「服用维生素C」或「服用普通感冒药」，不是「服用头孢类抗生素」。两者差别在于药物是否为头孢类，而非是否饮酒。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例中药物名称与用药行为均指向头孢类抗生素，负例中药物为维生素C或普通感冒药，不满足头孢类判据",
+      "effect": "因此正例归入「服用头孢类抗生素」，负例排除该概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界：双硫仑样中毒反应的判别条件",
+    "content": "判别是否归入双硫仑样中毒反应，需同时满足：近期有头孢类等含甲硫四氮唑基团药物或双硫仑用药史，并在用药期间或停药后数日内摄入酒精；随后出现面部潮红、心悸、呼吸困难、血压下降等一组乙醛蓄积样症状，且症状与饮酒时间紧密关联、脱离酒精并停药后缓解。满足这些条件即可归入双硫仑样中毒反应，而非普通醉酒或皮肤过敏。",
+    "align": {},
+    "causal": {
+      "cause": "有明确药物暴露加酒精摄入的时序关系，并出现面部潮红、心悸、呼吸困难、血压下降等乙醛蓄积样症状群",
+      "effect": "因此归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例 1：头孢配酒后潮红心悸",
+    "content": "患者静脉滴注头孢哌酮后当晚饮白酒，约十分钟出现面部潮红、心悸、呼吸困难、血压下降，这属于双硫仑样中毒反应，因为头孢类药物抑制乙醛脱氢酶，使酒精代谢产生的乙醛蓄积，从而引发上述中毒表现。",
+    "align": {},
+    "causal": {
+      "cause": "头孢类药物抑制乙醛脱氢酶致乙醛蓄积",
+      "effect": "归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：用头孢后饮酒出现潮红心悸",
+    "content": "患者静脉滴注头孢哌酮后当晚饮白酒，约十分钟内出现面部潮红、心悸、呼吸困难，血压由 120/80 mmHg 降至 90/60 mmHg，这属于双硫仑样中毒反应。",
+    "align": {},
+    "causal": {
+      "cause": "头孢类药物抑制乙醛脱氢酶后饮酒，乙醛蓄积并出现面部潮红、心悸、呼吸困难、血压下降",
+      "effect": "因此归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：输注头孢后饮酒出现双硫仑样中毒反应",
+    "content": "患者静脉输注头孢哌酮后当晚饮白酒，约二十分钟后出现面部潮红、心悸、呼吸困难，血压降至 85/55 mmHg，这属于双硫仑样中毒反应。",
+    "align": {},
+    "causal": {
+      "cause": "头孢类药物抑制乙醛脱氢酶，饮酒后乙醛蓄积，出现面部潮红、心悸、呼吸困难、血压下降",
+      "effect": "因此归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：用药后饮酒出现潮红心悸气促",
+    "content": "患者静脉滴注头孢哌酮后当晚饮白酒，约十分钟内出现面部潮红、心悸、呼吸困难，测血压较基础值明显下降，这属于双硫仑样中毒反应。",
+    "align": {},
+    "causal": {
+      "cause": "头孢类药物抑制乙醛脱氢酶后饮酒，乙醛蓄积并引发面部潮红、心悸、呼吸困难、血压下降",
+      "effect": "因此归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：饮酒后脸红心悸只是普通醉酒",
+    "content": "某人饮酒后出现面部潮红、心悸，但近期未服用头孢类等药物，症状随酒精代谢逐渐消退，这种现象不是双硫仑样中毒反应，而是普通醉酒。",
+    "align": {},
+    "causal": {
+      "cause": "无头孢类药物暴露史，症状与饮酒量平行且随酒精代谢缓解",
+      "effect": "因此不归入双硫仑样中毒反应，归为普通醉酒"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：饮酒后脸红心悸不是双硫仑样中毒反应",
+    "content": "患者饮酒后出现面部潮红、心悸，但无用药史且症状随酒精代谢自行缓解，这属于普通醉酒，不是双硫仑样中毒反应。",
+    "align": {},
+    "causal": {
+      "cause": "症状由单纯酒精摄入引起且无头孢类等药物暴露，不符合双硫仑样中毒反应的判据",
+      "effect": "因此归入普通醉酒而非双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：双硫仑样中毒反应 vs 普通醉酒",
+    "content": "正例：患者用头孢后饮酒，出现面部潮红、心悸、呼吸困难、血压下降，属于双硫仑样中毒反应。负例：患者饮酒后仅出现言语增多、步态不稳，无面部潮红、心悸、呼吸困难、血压下降，属于普通醉酒。对比要点：双硫仑样中毒反应有用药后饮酒史且伴面部潮红、心悸、呼吸困难、血压下降；普通醉酒以中枢抑制表现为主，无上述特征。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例具备用药后饮酒史并出现面部潮红、心悸、呼吸困难、血压下降；负例仅有中枢抑制表现且无上述特征",
+      "effect": "正例归入双硫仑样中毒反应，负例归入普通醉酒"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：可判别为双硫仑样中毒反应的条件",
+    "content": "若患者在服用头孢类抗菌药期间或停药后数日内饮酒，随后出现面部潮红、头痛、心悸、恶心呕吐、胸闷、血压下降等表现，且症状与饮酒量及服药-饮酒间隔呈剂量-反应关系（饮酒量越大、间隔越短，反应越重），即可作为判别依据，归入双硫仑样中毒反应。",
+    "align": {},
+    "causal": {
+      "cause": "存在头孢用药史与饮酒暴露的时间窗重叠，且症状随饮酒量和间隔呈剂量-反应关系",
+      "effect": "因此满足判别条件，归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：服药后短间隔饮酒出现中毒反应",
+    "content": "某患者服用头孢类抗生素后约 6 小时饮下约 100 毫升白酒，随后出现面部潮红、心悸、恶心呕吐和血压下降，这属于双硫仑样中毒反应：因为头孢抑制了乙醛脱氢酶，使酒精代谢产生的乙醛无法及时分解而蓄积，短间隔与一定饮酒量又放大了蓄积程度，所以归入该概念。",
+    "align": {},
+    "causal": {
+      "cause": "头孢抑制乙醛脱氢酶致乙醛蓄积，且服药与饮酒间隔短、饮酒量足以产生蓄积",
+      "effect": "归入双硫仑样中毒反应"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "中介因素：饮酒量经乙醛蓄积放大中毒反应",
+    "content": "输入是饮酒量（饮酒越多），经乙醛脱氢酶被抑制、乙醛蓄积这一中介环节，输出为双硫仑样中毒反应的严重程度上升：饮酒量越大，乙醛蓄积越多，中毒反应越重。",
+    "align": {},
+    "causal": {
+      "cause": "饮酒量增大使乙醛脱氢酶受抑制后乙醛蓄积量增加",
+      "effect": "因此双硫仑样中毒反应的严重程度随之上升"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "乙醛脱氢酶抑制",
+      "乙醛蓄积",
+      "饮酒量"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：饮酒量越大，双硫仑样中毒反应越重",
+    "content": "头孢类药物会抑制乙醛脱氢酶，使酒精代谢产生的乙醛无法及时分解；在服药后饮酒这一前提下，饮酒量越大、服药与饮酒间隔越短，乙醛蓄积越多，双硫仑样中毒反应（面部潮红、心悸、恶心、血压下降）就越重，表现为正相关：饮酒量增加，中毒反应程度上升。",
+    "align": {},
+    "causal": {
+      "cause": "乙醛脱氢酶被抑制后乙醛蓄积量随饮酒量增加而升高",
+      "effect": "中毒反应程度随饮酒量增加而上升，呈正相关"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "乙醛脱氢酶抑制",
+      "乙醛蓄积",
+      "饮酒量",
+      "服药与饮酒间隔"
+    ],
+    "relation_type": "positive"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：头孢呋辛酯片与聚餐饮酒",
+    "content": "小张因牙痛在晚饭前服用了头孢呋辛酯片，随后参加朋友聚餐并喝了半杯啤酒。请推测：小张的行为是否属于「服用头孢类抗生素」？并说明可能出现的后果。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：聚餐后用药者的突发反应推测",
+    "content": "未见场景：一位患者在牙科门诊静脉滴注头孢类抗菌药，疗程结束当晚参加朋友聚餐并饮了约两瓶啤酒。约二十分钟后，他出现面部明显发红、心跳加快、胸口发闷、呼吸费力，家属测血压较平时偏低。请推测：该表现应归入哪一类反应？并说明你的判断依据。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：停药后聚餐小酌的推测",
+    "content": "某患者连续 5 天口服头孢克肟，停药第 2 天参加聚餐喝了约 200 mL 啤酒，随后 30 分钟内出现面部潮红、心悸、恶心、血压偏低。请推测：该表现是否应归为双硫仑样中毒反应，并说明饮酒量、停药间隔这两个输入如何影响推测结论。",
+    "align": {},
+    "causal": {
+      "cause": "停药仅 2 天即饮酒，体内乙醛脱氢酶仍可能受抑制，酒精代谢产生的乙醛蓄积",
+      "effect": "推测归入双硫仑样中毒反应，且间隔越短、饮酒量越大，反应越重"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

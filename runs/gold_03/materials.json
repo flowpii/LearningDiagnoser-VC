@@ -1,0 +1,386 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：召回策略的判别条件",
+    "content": "判别一个环节是否属于召回策略，可看它是否在候选集生成阶段做可控的工程选择：是否并行多路召回、是否设置过滤条件、topK 取值多少。只要该环节的产出是「进入后续排序前的候选集合」，且这些选择直接决定候选集合的覆盖范围，就满足归入召回策略的条件；反之，若该环节的输入已是候选集合、输出是候选的先后次序，则不属于召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "该环节在候选生成阶段对并行路数、过滤条件与 topK 做可控选择，产出候选集合",
+      "effect": "因此满足判别条件，归入召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例 1：并行双路召回并截断 topK",
+    "content": "某内容社区搜索同时并行跑向量召回与关键词召回，两路各取 topK=200 后合并去重，再交给后续环节；这一具体现象因属于对「并行几路召回、是否加过滤、topK 取多少」这类可控工程选择，所以归入召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "该现象体现的是并行多路召回与 topK 截断这类可控的工程选择",
+      "effect": "因此归入召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：并行多路召回并设置过滤条件",
+    "content": "某内容平台在检索阶段同时并行运行向量召回与关键词召回两路，并在每路召回后按发布时间与可见性设置过滤条件，最终每路各取 topK=200 条候选送入后续环节；这种在候选生成阶段对「取哪些、取多少、怎么筛」做出的工程选择，属于召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "在候选生成阶段并行多路召回、设置过滤条件并指定 topK，满足召回策略的判据",
+      "effect": "因此归入召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：并行多路召回并设置过滤条件",
+    "content": "某内容平台在检索阶段同时并行运行三路召回：一路用向量近邻、一路用关键词倒排、一路用热门榜单；三路各自先按规则过滤掉已下架和已屏蔽的内容，再各自取 topK=200 条候选交给后续环节。这种在检索阶段对候选集做并行多路获取、并设置过滤条件与 topK 取值的工程选择，属于召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "在检索阶段并行多路获取候选，并显式设置过滤条件与 topK 取值，满足召回策略的判据",
+      "effect": "因此归入召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：并行多路召回并设置过滤条件",
+    "content": "某内容平台在检索阶段同时并行运行三路召回：一路用用户画像向量做 ANN 检索，一路用查询词做倒排匹配，一路用热门榜单兜底；三路各自先按业务规则过滤掉下架与低质内容，再各取 topK=200 条候选交给后续环节。这种在检索阶段对候选集做并行多路获取、并设置过滤条件与 topK 取值的工程选择，属于召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "在检索阶段并行多路获取候选并设置过滤条件与 topK 取值，满足召回策略的判据",
+      "effect": "因此归入召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：只对召回结果重排不是召回策略",
+    "content": "某推荐系统先由一路向量召回取回 500 条候选，随后用精排模型对这 500 条重新打分并取前 10 条展示；这种只对已召回候选做重排的现象 b 不是 排序策略 之外的召回策略，它属于排序策略，不改变候选集合的生成方式。",
+    "align": {},
+    "causal": {
+      "cause": "候选集合已由单路召回固定，后续动作只改变候选的先后次序而不改变候选来源与数量",
+      "effect": "因此归入排序策略，不能判为召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：只对已召回结果重排",
+    "content": "某推荐系统先由一路向量召回取出 500 条候选，随后用精排模型对这 500 条重新打分并调整顺序，全程没有并行多路召回，也没有设置额外过滤条件，这属于排序策略，不是召回策略。",
+    "align": {},
+    "causal": {
+      "cause": "只对已召回的候选集做打分重排，未并行多路召回也未设过滤条件",
+      "effect": "因此归入排序策略，而非召回策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：召回策略与排序策略的分工",
+    "content": "正例中，系统先并行跑向量与关键词两路召回，再合并结果统一排序，其中“并行多路召回、设定 topK 与过滤条件”属于召回策略；负例中，系统只对已召回的候选集按点击率预估打分重排，不改变候选来源，这属于排序策略。两者对照可见：召回策略决定“候选从哪里来、取多少”，排序策略决定“候选怎么排”。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例满足“并行多路召回并设定 topK 与过滤条件”这一召回判据，负例只对已有候选集打分重排、不改变候选来源",
+      "effect": "因此正例归入召回策略，负例归入排序策略，二者构成对照"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：召回率的判别条件",
+    "content": "当评价对象是「库中全部相关文档中有多少被检索出来」时，即用被召回的相关文档数除以库中全部相关文档数（分母是应召回全集），所得指标就是召回率；只要计算的分母是应召回全集、分子是被成功召回的相关文档数，就可判定该指标归入召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分子为被召回的相关文档数、分母为库中全部相关文档数，即分母取应召回全集",
+      "effect": "因此该指标归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：漏检导致召回率偏低",
+    "content": "某文献检索系统库中共有 100 篇与查询相关的文档，系统只返回了其中 60 篇，另有 40 篇相关文档未被检索到。该现象因「被召回的相关文档数（60）占库中全部相关文档数（100）的比例」这一判据而满足，故归入召回率（其值为 0.6）。",
+    "align": {},
+    "causal": {
+      "cause": "被召回的相关文档数 60 除以库中全部相关文档数 100，分母取的是应召回全集",
+      "effect": "因此归入召回率，得到召回率 0.6，并暴露出 40 篇漏检"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：用召回率衡量漏检程度",
+    "content": "某检索系统在测试集上共有 80 篇真正相关的文档，系统实际召回了其中 60 篇。用被召回的相关文档数除以库中全部相关文档数，得到 60/80 = 0.75，即召回率 75%。这个指标直接反映「该找的有没有找全」，分母是应召回全集，所以它属于召回率。",
+    "align": {},
+    "causal": {
+      "cause": "以被召回的相关文档数除以库中全部相关文档数（应召回全集）计算，得到 0.75",
+      "effect": "因此该指标归入召回率，用于衡量漏检程度"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：漏检导致召回率偏低",
+    "content": "某医疗文献检索系统在库中共有 200 篇与查询相关的文献，系统只召回了其中 150 篇，另有 50 篇相关文献未被检索出来。用被召回的相关文档数除以库中全部相关文档数，得到 150/200 = 75%，这个 75% 就是召回率。它衡量的是应召回的相关文档中被实际找回的比例，分母是应召回全集，因此漏检越多，召回率越低。",
+    "align": {},
+    "causal": {
+      "cause": "以被召回的相关文档数除以库中全部相关文档数，分母取应召回全集",
+      "effect": "因此该指标归入召回率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：以应召回全集为分母衡量召回率",
+    "content": "某法律文书检索系统在测试集中共有 120 篇与查询真正相关的判决书，系统检索返回了其中 96 篇。评测人员用「被召回的相关文档数 96」除以「库中全部相关文档数 120」，得到 0.8，并据此判定该系统的召回率为 80%。这里分母取的是应召回的相关文档全集，而不是系统返回的全部文档，因此该指标就是召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分子为被召回的相关文档数、分母为库中全部相关文档数，即分母取应召回全集",
+      "effect": "因此该比值归入召回率这一指标"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：只统计返回结果里对的比例",
+    "content": "某检索系统只统计返回的前 20 条里有多少条是相关的，用这个比例评价效果，这种现象 b 不是 准确率 意义上的召回率。",
+    "align": {},
+    "causal": {
+      "cause": "只统计返回结果中相关条目的占比，分母是返回条数而非库中全部相关文档数",
+      "effect": "因此不能归入召回率，而属于准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：只统计返回结果里对的比例",
+    "content": "某问答系统对一次查询返回 10 条文档，其中 8 条确实相关，评测者据此算出 80% 并称其为召回率；但库中与该查询相关的文档共有 50 条，这个 80% 只衡量返回结果中相关条目的占比，现象「返回结果中相关条目占比 80%」不是 准确率 之外的召回率，它属于准确率而非召回率。",
+    "align": {},
+    "causal": {
+      "cause": "分母取的是返回结果条数而非库中全部相关文档数，未覆盖应召回全集",
+      "effect": "因此不能归入召回率，只能归入准确率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：召回率与准确率的分母不同",
+    "content": "正例中，系统从 100 篇应召回文档里找回了 80 篇，召回率是 80/100=80%；负例中，系统返回 50 篇结果、其中 40 篇相关，准确率是 40/50=80%。两者数值同为 80%，但分母一个是应召回全集、一个是实际返回集，因此不能互相替代。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例以库中全部相关文档为分母、负例以实际返回结果为分母，判据分母不同",
+      "effect": "因此同一数值下分别归入召回率与准确率两个不同概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：召回率随 topK 增大而饱和的判别条件",
+    "content": "当召回通路数固定、过滤条件严格度不变时，若把 topK 从 10 逐步放大到 100、500、1000，召回率的增量依次明显缩小（例如 10→100 提升 18 个百分点，100→500 只提升 4 个百分点，500→1000 不足 1 个百分点），即出现边际递减并趋于饱和，就可判别为「召回策略 → 召回率」呈非线性关系。判别依据：在输入信号可控变化下，输出增量随输入增大而递减、存在饱和上界，而非恒定比例上升。",
+    "align": {},
+    "causal": {
+      "cause": "topK 增大带来的召回率增量逐段递减并趋于饱和上界",
+      "effect": "因此归入非线性（边际递减/饱和）关系，而非线性或正比关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：topK 从 50 调到 500 后召回率只涨一点",
+    "content": "某商品搜索把一路召回的 topK 从 50 逐步调到 500，召回率从 0.62 升到 0.71 后基本不再上升，继续加大 topK 只增加延迟。该现象归入「召回策略 → 召回率」的非线性关系，因为召回通路容量扩大带来的召回率增益随 topK 增大而边际递减，符合饱和型非线性判据。",
+    "align": {},
+    "causal": {
+      "cause": "topK 增大使更多候选进入召回集，但被过滤条件与查询改写质量截断的潜在相关文档无法靠扩大 topK 补回",
+      "effect": "召回率随 topK 先升后饱和，因此归入非线性关系而非线性或正比关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "topK",
+      "过滤条件严格度"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "中介因子 1：topK 如何把召回通路数传导到召回率",
+    "content": "召回通路数作为输入，先决定候选池的规模上限，再经由 topK 这一中介决定实际进入下游的候选数量，最终输出召回率：通路数增加时若 topK 不变，新增通路带来的候选会被截断，召回率提升有限；把 topK 随通路数同步放大，召回率才明显上升。",
+    "align": {},
+    "causal": {
+      "cause": "召回通路数变化先改变候选池规模，再经 topK 截断这一中介环节传导",
+      "effect": "因此最终输出的召回率随 topK 与通路数的匹配程度而变"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "topK"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：召回通路数与召回率呈非线性饱和",
+    "content": "召回通路数从 1 路增加到 2 路、3 路时，召回率快速上升；继续增加到 6 路、8 路时，召回率上升幅度明显变小，趋于饱和，呈现非线性（边际递减）关系。",
+    "align": {},
+    "causal": {
+      "cause": "因召回通路数增加带来的新增覆盖在早期贡献大、后期被已有通路重复覆盖，满足边际递减判据",
+      "effect": "因此归入召回通路数与召回率的非线性关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "topK",
+      "过滤条件严格度",
+      "查询改写质量"
+    ],
+    "relation_type": "nonlinear"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：短视频推荐系统的召回环节判断",
+    "content": "某短视频推荐系统在召回阶段同时运行三路：一路用用户观看序列做向量近邻检索，一路用热门视频做规则召回，一路用关注关系做社交召回；三路结果各取 topK 后合并去重，再送入排序模型。请推测：该系统的召回环节是否属于「召回策略」？并说明判断依据。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：医疗影像筛查中的召回率推测",
+    "content": "某医院部署肺结节筛查模型，测试集中共有 200 个真实结节病灶，模型共标记出 150 个病灶，其中 120 个确实是结节，另有 30 个是误报。请推测：若要评估该模型「有没有把该找的结节都找出来」，应计算哪个指标、其数值约为多少？并说明为什么另一个常被同时报告的指标不能回答这个问题。",
+    "align": {},
+    "causal": {
+      "cause": "需要衡量被找出的真实结节占全部真实结节的比例",
+      "effect": "应计算召回率，约为 120/200=0.60，而准确率 120/150=0.80 只反映返回结果中判对的比例，无法体现漏检"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：过滤条件放宽后的召回率推测",
+    "content": "某法律文书检索系统原本要求命中「判决书 + 近三年 + 同一案由」三个过滤条件，召回率约 61%。运维把「近三年」放宽为「近十年」，其余条件与 topK 均不变。请推测召回率会如何变化，并说明这一变化体现的是线性增长还是边际递减。",
+    "align": {},
+    "causal": {
+      "cause": "过滤条件严格度下降使更多候选文档进入候选池",
+      "effect": "召回率上升但增幅随候选池扩大而递减"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

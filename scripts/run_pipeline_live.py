@@ -6,21 +6,58 @@
 会消耗真实配额：一张靶图通常展开 20+ 个槽位，每个槽位至少一次请求。
 退出码：0 fully_valid（材料规则全过 + 语义评审通过）；1 有缺口；2 凭据或连接失败。
 """
+import argparse
 import asyncio
+import json
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 
-from learningdiagnoser.agents.architect import Architect, Request
-from learningdiagnoser.agents.material_smith import MaterialSmith
+from learningdiagnoser.agents.architect import Architect, ArchitectResult, Request
+from learningdiagnoser.agents.material_smith import MaterialResult, MaterialSmith
 from learningdiagnoser.core.env import load_dotenv
 from learningdiagnoser.core.exceptions import LlmError
 from learningdiagnoser.core.live import DeepSeekLlm
 
 ROOT = Path(__file__).parent.parent
+DEFAULT_KNOWLEDGE = "Hybrid 召回与单路向量召回的区别"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="run_pipeline_live", description="真实模型跑 Architect→MaterialSmith→Critic")
+    parser.add_argument("knowledge", nargs="?", default=DEFAULT_KNOWLEDGE, help="知识点描述")
+    parser.add_argument("--case-id", help="落盘目录名，需与 eval_runs 的 case_id 一致（如 gold_01）")
+    parser.add_argument("--out", default="runs", help="run 目录根，默认 runs/")
+    return parser
+
+
+def write_run(out_root: str, case_id: str, arch: ArchitectResult,
+              result: MaterialResult) -> Path:
+    """把一次真实跑落盘：靶图、材料全集、Critic 报告。评测回填只读 graph.json。"""
+    target = Path(out_root) / case_id
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "graph.json").write_text(
+        json.dumps(arch.graph, ensure_ascii=False, indent=2), encoding="utf-8")
+    (target / "materials.json").write_text(
+        json.dumps([asdict(item) for item in result.materials], ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    critic = result.critic
+    (target / "critic.json").write_text(
+        json.dumps({
+            "passed": bool(critic and critic.passed),
+            "scores": dict(critic.scores) if critic else {},
+            "issues": [asdict(issue) for issue in (critic.issues if critic else [])],
+            "fully_valid": result.fully_valid,
+            "degraded": result.degraded,
+            "missing_slots": result.missing_slots,
+        }, ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    return target
 
 
 async def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
     added = load_dotenv(ROOT / ".env")
     if added:
         print(f"已从 .env 读取：{', '.join(sorted(added))}")
@@ -31,7 +68,7 @@ async def main(argv: list[str]) -> int:
         print(f"无法启动：{exc}（.env 里那一行不能带 #）", file=sys.stderr)
         return 2
 
-    knowledge = argv[0] if argv else "Hybrid 召回与单路向量召回的区别"
+    knowledge = args.knowledge
     started = time.monotonic()
 
     try:
@@ -66,6 +103,9 @@ async def main(argv: list[str]) -> int:
 
     print(f"[结果] fully_valid={result.fully_valid}"
           f" 耗时={time.monotonic() - started:.1f}s")
+    if args.case_id:
+        target = write_run(args.out, args.case_id, arch, result)
+        print(f"[落盘] {target}（graph.json / materials.json / critic.json）")
     return 0 if result.fully_valid else 1
 
 

@@ -1,0 +1,143 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "召回策略",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否并行多路召回",
+          "是否设置过滤条件",
+          "topK 取值"
+        ],
+        "notes": "策略是可控的工程选择"
+      },
+      "output_space": {
+        "concept": "召回策略",
+        "negative": [
+          "排序策略"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "排序策略"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "召回率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "被召回的相关文档数",
+          "库中全部相关文档数"
+        ],
+        "notes": "分母是应召回全集"
+      },
+      "output_space": {
+        "concept": "召回率",
+        "negative": [
+          "准确率"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "准确率"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "召回策略 → 召回率",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "召回通路数",
+          "topK",
+          "过滤条件严格度"
+        ],
+        "notes": "三者可独立变化"
+      },
+      "output_space": {
+        "concept": "召回率",
+        "negative": []
+      },
+      "mediators": [
+        "topK",
+        "过滤条件严格度",
+        "查询改写质量"
+      ],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

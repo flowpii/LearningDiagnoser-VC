@@ -1,0 +1,294 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：Hybrid 召回的判别条件",
+    "content": "判定一个检索系统是否属于 Hybrid 召回，可看三条同时成立：一是并行跑了两路召回；二是其中一路是向量通路、另一路是关键词或稀疏通路；三是两路结果合并后统一排序。三条都满足即可归入 Hybrid 召回；只要只有向量一路在跑，就不满足该判据。",
+    "align": {},
+    "causal": {
+      "cause": "并行两路召回、一路向量一路关键词/稀疏、结果合并后统一排序三条判据同时成立",
+      "effect": "因此可判定该系统归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：双路召回合并排序的检索服务",
+    "content": "某内容社区搜索同时并行执行向量召回与关键词召回两路，把两路候选集合并后统一打分排序再返回，这一具体现象因同时具备向量通路与关键词/稀疏通路、且两路结果合并后统一排序，故归入 Hybrid 召回。",
+    "align": {},
+    "causal": {
+      "cause": "该检索服务并行跑向量与关键词两路召回，并将两路候选合并后统一排序",
+      "effect": "因此归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：向量与关键词两路并行召回后合并排序",
+    "content": "某内容社区做站内搜索：一路用稠密向量对查询和文档做语义召回，另一路用倒排索引做关键词/稀疏召回，两路并行执行、各自返回候选集，随后把两路结果合并去重并统一打分排序后输出。该检索链路属于 Hybrid 召回。",
+    "align": {},
+    "causal": {
+      "cause": "同时包含向量通路与关键词/稀疏通路，两路召回并行执行且结果合并后统一排序",
+      "effect": "因此归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：向量与关键词双路并行召回后融合排序",
+    "content": "某内容平台做站内搜索时，同时并行跑两路召回：一路用稠密向量做语义召回，一路用倒排索引做关键词/稀疏召回；两路各返回一批候选后，再合并成统一候选集并统一排序。该检索链路属于 Hybrid 召回。",
+    "align": {},
+    "causal": {
+      "cause": "因同时具备向量通路与关键词/稀疏通路，两路召回并行执行且结果合并后统一排序，满足 Hybrid 召回的三条输入判据",
+      "effect": "因此归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：向量与关键词双路并行召回后融合排序",
+    "content": "某内容社区做站内搜索时，向量通路与关键词通路并行执行召回，两路各自返回候选集合后合并，再统一排序输出，这属于 Hybrid 召回。",
+    "align": {},
+    "causal": {
+      "cause": "因向量通路与关键词通路并行召回且两路结果合并后统一排序，同时满足并行两路召回、结果融合排序、含向量与稀疏两条通路三项判据",
+      "effect": "因此归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：只有向量通路",
+    "content": "某检索系统只跑一路向量召回，没有关键词或稀疏通路，也没有两路结果合并统一排序的步骤，这种只靠向量通路出结果的现象不是 Hybrid 召回，而是单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "仅存在向量通路且无第二路召回与合并排序环节",
+      "effect": "因此不归入 Hybrid 召回，归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：只有向量通路",
+    "content": "某问答系统只部署了一条向量检索通路，没有关键词或稀疏通路并行，结果直接由该向量通路返回，这种现象不是 Hybrid 召回，而是单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "仅存在一条向量召回通路且无第二路并行与合并排序",
+      "effect": "因此不归入 Hybrid 召回，而归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：两路召回合并排序 vs 单路向量召回",
+    "content": "正例中向量与关键词两路召回并行、结果合并统一排序，属于 Hybrid 召回；负例中只有向量一路召回、没有关键词通路，属于单路向量召回。两者关键差别在于是否存在并行两路召回并合并排序。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例满足并行两路召回且结果合并统一排序，负例只有单路向量通路",
+      "effect": "因此正例归入 Hybrid 召回，负例归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：判别单路向量召回的条件",
+    "content": "若一个检索系统只有一条向量召回通路，查询只经向量相似度检索得到候选，且没有任何第二路召回结果参与合并或融合排序，就可判定为单路向量召回；一旦出现第二路召回并与向量结果合并，则超出该概念的上界，应归入 Hybrid 召回。",
+    "align": {},
+    "causal": {
+      "cause": "系统仅存在一条向量召回通路且无第二路结果参与合并",
+      "effect": "满足单路向量召回的判别条件，可归入该概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：仅一路向量相似度检索",
+    "content": "某内部文档问答系统只把用户问题编码成向量，在向量库里做一次相似度检索取回前 20 条，没有任何关键词召回或第二路结果参与合并，因此归入单路向量召回：召回通路只有一条向量相似度通道，满足“只有一条向量召回通路、无第二路召回结果参与合并”的判据。",
+    "align": {},
+    "causal": {
+      "cause": "召回仅由一条向量相似度通路完成，且无第二路召回结果参与合并",
+      "effect": "因此归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：仅向量一路召回直接出结果",
+    "content": "某图片检索服务只部署了一条向量召回通路：用户上传图片后，系统把图片编码成向量，在向量库里做相似度检索，取回 Top-K 结果直接返回。整个流程中没有关键词召回、没有规则召回，也没有第二路召回结果参与合并，因此这属于单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "只有一条向量召回通路，且无第二路召回结果参与合并",
+      "effect": "归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：仅用向量相似度一路召回",
+    "content": "某文档问答系统在检索阶段只部署了一条向量索引通路：用户问题经编码后，仅在该向量索引中做近邻检索，取回相似度最高的若干段落，全程没有关键词召回或第二路召回结果参与合并，这属于单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "检索阶段只有一条向量相似度召回通路，且无第二路召回结果参与合并",
+      "effect": "因此归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：仅向量一路召回的图片检索",
+    "content": "某图库检索系统只把用户上传的图片编码成向量，在向量库中做近邻检索后直接返回结果，全程没有关键词或标签召回通路参与，也没有第二路召回结果需要合并，这属于单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "系统只有一条向量相似度召回通路，且无第二路召回结果参与合并",
+      "effect": "因此归入单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：两路召回合并排序不是单路向量召回",
+    "content": "某电商搜索同时跑向量召回与关键词召回，再把两路结果合并统一排序，这属于 Hybrid 召回，不是 单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "存在第二路关键词召回且其结果参与合并排序，不满足「只有一条向量召回通路」的判据",
+      "effect": "因此不能归入 单路向量召回，应归入 Hybrid 召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：双路召回融合排序不是单路向量召回",
+    "content": "某内容平台先用向量召回取回一批候选，再用关键词召回取回另一批候选，两批结果合并后统一打分排序；这种两路召回并存并融合的现象 b 不是 Hybrid 召回 的反面，而是 Hybrid 召回 本身，因此不能判为单路向量召回。",
+    "align": {},
+    "causal": {
+      "cause": "因存在向量与关键词两条召回通路且结果合并统一排序，满足 Hybrid 召回的判据",
+      "effect": "因此归入 Hybrid 召回，而非单路向量召回"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：单路向量召回 vs Hybrid 召回",
+    "content": "对比两个例子：例一（mat_sm2_positive_1）只跑一路向量相似度召回，没有第二路结果参与合并，因此归入单路向量召回；例二（mat_sm2_negative_1）同时跑向量与关键词两路召回并合并统一排序，这属于 Hybrid 召回，不是单路向量召回。两者的判别关键在于召回通路数量与是否存在第二路结果合并。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "例一仅一条向量召回通路且无第二路结果合并，例二存在两路召回并融合排序",
+      "effect": "例一归入单路向量召回，例二归入 Hybrid 召回，从而区分两个概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：短视频推荐系统的召回架构判断",
+    "content": "某短视频推荐系统在召回阶段同时运行两条独立通路：一条用双塔模型产出用户与视频的向量表示并做近邻检索，另一条用视频标签与用户历史行为构建倒排索引做关键词匹配；两路各自返回候选集后，按统一规则合并并重新打分排序。请推测该系统召回阶段属于哪种召回方式，并说明判断依据。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：播客节目检索场景",
+    "content": "某播客平台需要根据用户输入的描述检索节目。系统只使用一个音频嵌入模型将每期节目转为向量，用户查询也转为向量，然后直接按余弦相似度返回最相似的节目，没有其他召回通路参与。请推测该系统的召回方式应归为哪一类概念，并说明理由。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

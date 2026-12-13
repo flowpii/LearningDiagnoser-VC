@@ -49,6 +49,18 @@ def test_legal_rate_none_when_only_rejected():
     assert legal_rate([{"expected_class": "rejected"}]) is None
 
 
+def test_legal_rate_ignores_unmeasured():
+    """legal 为 None 表示没跑过：既不算合法也不算非法，不能拉低分母。"""
+    records = [
+        {"expected_class": "concept_only", "legal": True},
+        {"expected_class": "concept_only", "legal": False},
+        {"expected_class": "concept_only", "legal": None},
+    ]
+
+    assert legal_rate(records) == 0.5
+    assert legal_rate([{"expected_class": "concept_only", "legal": None}]) is None
+
+
 def test_agreement_counts_paired_na_as_agreement():
     records = [{
         "labels_a": {"D1": 5, "D3": "n/a"},

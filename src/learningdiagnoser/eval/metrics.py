@@ -46,7 +46,8 @@ def unannotated_cases(records: list[dict[str, Any]]) -> list[str]:
 
 
 def legal_rate(records: list[dict[str, Any]]) -> float | None:
-    scored = scored_records(records)
+    """只统计真正测过的样本：legal 为 None 表示没跑过，既不算合法也不算非法。"""
+    scored = [r for r in scored_records(records) if r.get("legal") is not None]
     if not scored:
         return None
     return sum(1 for r in scored if r.get("legal")) / len(scored)
@@ -79,6 +80,7 @@ class Report:
     agreement: float | None
     kappa: dict[str, float | None]
     unannotated: list[str] = field(default_factory=list)
+    n_unmeasured: int = 0
 
     def passed(self) -> bool:
         return (
@@ -99,6 +101,8 @@ class Report:
             shown = "、".join(self.unannotated[:5])
             more = " 等" if len(self.unannotated) > 5 else ""
             lines.append(f"待补第二标注者：{len(self.unannotated)} 条（{shown}{more}）")
+        if self.n_unmeasured:
+            lines.append(f"未测量 {self.n_unmeasured} 条（legal 为 null，不计入合法率分母）")
         for dim, v in self.kappa.items():
             lines.append(f"κ({dim}) {v:.3f}" if v is not None else f"κ({dim}) 无法计算")
         lines.append("结论：" + ("通过" if self.passed() else "未通过或数据不足"))
@@ -130,6 +134,7 @@ def evaluate(path: str | Path) -> Report:
         agreement=agreement_rate(items),
         kappa=kappa,
         unannotated=unannotated_cases(items),
+        n_unmeasured=sum(1 for r in scored if r.get("legal") is None),
     )
 
 

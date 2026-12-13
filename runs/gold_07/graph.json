@@ -1,0 +1,152 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "服用头孢类抗生素",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否服用头孢类药物",
+          "服药时间与饮酒时间是否接近"
+        ],
+        "notes": "需识别头孢类药物的典型名称与用药行为"
+      },
+      "output_space": {
+        "concept": "服用头孢类抗生素",
+        "negative": [
+          "服用维生素C",
+          "服用普通感冒药"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "服用维生素C",
+        "服用普通感冒药"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "双硫仑样中毒反应",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "面部潮红",
+          "心悸",
+          "呼吸困难",
+          "血压下降"
+        ],
+        "notes": "需与普通醉酒或过敏反应区分"
+      },
+      "output_space": {
+        "concept": "双硫仑样中毒反应",
+        "negative": [
+          "普通醉酒",
+          "皮肤过敏"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "普通醉酒",
+        "皮肤过敏"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "头孢 + 酒精 → 中毒反应",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "是否饮酒",
+          "饮酒量",
+          "服药后间隔时间"
+        ],
+        "notes": "酒精摄入是触发条件，间隔越短风险越高"
+      },
+      "output_space": {
+        "concept": "双硫仑样中毒反应",
+        "negative": []
+      },
+      "mediators": [
+        "乙醛脱氢酶抑制",
+        "乙醛蓄积",
+        "饮酒量",
+        "服药与饮酒间隔"
+      ],
+      "relation_type": "positive",
+      "properties": [
+        "剂量-反应关系",
+        "时间窗依赖"
+      ],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}
