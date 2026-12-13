@@ -7,14 +7,13 @@ from dataclasses import dataclass, field, fields
 from typing import Any
 
 from learningdiagnoser.agents.critic import Critic, CriticReport
-from learningdiagnoser.core.config import settings
+from learningdiagnoser.core.config import MAX_ERRORS_IN_PROMPT, settings
 from learningdiagnoser.core.llm import LlmClient
 from learningdiagnoser.schema.issue import Issue
 from learningdiagnoser.schema.material import Material
 from learningdiagnoser.validators.material_rules import validate_material, validate_materials
 from learningdiagnoser.validators.target_graph_rules import check_factor_binding
 
-MAX_ERRORS_IN_PROMPT = 20
 VERIFY = "verify"
 
 # 每类材料的最少条数：不足这个数，M2 无论如何过不了

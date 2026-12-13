@@ -127,3 +127,31 @@ def test_same_bucket_everywhere_kappa_is_none_not_one(tmp_path):
     assert report.kappa["D1"] is None
     assert report.kappa["D1"] != 1.0
     assert report.agreement == 1.0      # 一致率可算（两份标注都在），κ 不可算
+
+
+# ---------- 「算不出」要能指出缺哪几条 ----------
+def test_partial_second_annotator_never_yields_metrics(tmp_path):
+    """只有一半记录有第二标注者：不得拿子集凑 κ / 一致率，且要点名缺的那条。"""
+    records = [
+        {"case_id": "s01", "expected_class": "concept_only", "legal": True,
+         "labels_a": {"D1": 5, "D3": "n/a"}, "labels_b": {"D1": 4, "D3": "n/a"}},
+        {"case_id": "s02", "expected_class": "concept_only", "legal": True,
+         "labels_a": {"D1": 3, "D3": "n/a"}, "labels_b": None},
+    ]
+    path = tmp_path / "eval_runs.json"
+    path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+    report = evaluate(path)
+
+    assert report.agreement is None
+    assert report.kappa == {"D1": None, "D3": None}
+    assert report.unannotated == ["s02"]
+    assert "待补第二标注者：1 条（s02）" in report.render()
+
+
+def test_template_names_every_missing_annotator():
+    """模板里 8 条非 rejected 全缺第二标注者：报告得把数量和样例名字都摆出来。"""
+    report = evaluate(TEMPLATE)
+
+    assert len(report.unannotated) == 8
+    assert "待补第二标注者：8 条（gold_01、gold_02、gold_03、gold_04、gold_06 等）" in report.render()

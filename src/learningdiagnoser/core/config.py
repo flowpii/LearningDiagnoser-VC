@@ -7,6 +7,9 @@ from typing import Mapping
 
 ENV_PREFIX = "LD_"
 
+# 两个 agent 回灌上一轮 Issue 时的展示上限：同一条契约只能写一处
+MAX_ERRORS_IN_PROMPT = 20
+
 
 @dataclass(frozen=True)
 class Settings:

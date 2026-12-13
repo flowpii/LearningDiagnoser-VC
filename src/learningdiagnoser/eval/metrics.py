@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -40,6 +40,11 @@ def scored_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in records if r.get("expected_class") != "rejected"]
 
 
+def unannotated_cases(records: list[dict[str, Any]]) -> list[str]:
+    """scored 里缺 labels_b 的样本：κ 与一致率算不出的直接原因，得点名才能补。"""
+    return [str(r.get("case_id") or "?") for r in scored_records(records) if not r.get("labels_b")]
+
+
 def legal_rate(records: list[dict[str, Any]]) -> float | None:
     scored = scored_records(records)
     if not scored:
@@ -73,6 +78,7 @@ class Report:
     legal: float | None
     agreement: float | None
     kappa: dict[str, float | None]
+    unannotated: list[str] = field(default_factory=list)
 
     def passed(self) -> bool:
         return (
@@ -89,6 +95,10 @@ class Report:
             f"D1/D3 一致率 {self.agreement:.2%}  目标 ≥{D1D3_AGREEMENT_TARGET:.0%}" if self.agreement is not None
             else "D1/D3 一致率 无法计算（缺第二标注者）",
         ]
+        if self.unannotated:
+            shown = "、".join(self.unannotated[:5])
+            more = " 等" if len(self.unannotated) > 5 else ""
+            lines.append(f"待补第二标注者：{len(self.unannotated)} 条（{shown}{more}）")
         for dim, v in self.kappa.items():
             lines.append(f"κ({dim}) {v:.3f}" if v is not None else f"κ({dim}) 无法计算")
         lines.append("结论：" + ("通过" if self.passed() else "未通过或数据不足"))
@@ -119,6 +129,7 @@ def evaluate(path: str | Path) -> Report:
         legal=legal_rate(items),
         agreement=agreement_rate(items),
         kappa=kappa,
+        unannotated=unannotated_cases(items),
     )
 
 

@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, cast
 
-from learningdiagnoser.core.config import settings
+from learningdiagnoser.core.config import MAX_ERRORS_IN_PROMPT, settings
 from learningdiagnoser.core.exceptions import LlmError
 from learningdiagnoser.core.llm import LlmClient
 from learningdiagnoser.core.retry import call_with_backoff
@@ -15,7 +15,6 @@ from learningdiagnoser.schema.issue import Issue
 from learningdiagnoser.validators.target_graph_rules import validate_target_graph
 
 BACKOFF_BASE_SECONDS = 0.5
-MAX_ERRORS_IN_PROMPT = 20
 MAX_ERROR_MESSAGE_CHARS = 120
 
 SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。
