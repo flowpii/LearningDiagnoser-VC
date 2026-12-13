@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# 工具缓存
+.pytest_cache/
+.mypy_cache/
+
+# IDE
+.idea/
