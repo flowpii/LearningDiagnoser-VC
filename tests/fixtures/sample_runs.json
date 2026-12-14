@@ -101,8 +101,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 5,
+      "D2": 5,
+      "D3": "n/a",
+      "D4": 5
+    },
+    "labels_b": {
+      "D1": 5,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 5
+    }
   },
   {
     "case_id": "gold_02",
@@ -252,8 +262,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 4,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 4,
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_03",
@@ -404,8 +424,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 4,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 5,
+      "D2": 4,
+      "D3": 5,
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_04",
@@ -558,8 +588,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 3,
+      "D2": 5,
+      "D3": 4,
+      "D4": 3
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 5,
+      "D3": 4,
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_06",
@@ -707,8 +747,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 3,
+      "D3": "n/a",
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_07",
@@ -868,8 +918,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 4,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 5,
+      "D3": 5,
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_09",
@@ -1022,8 +1082,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 3,
+      "D3": 5,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 5,
+      "D2": 4,
+      "D3": 5,
+      "D4": 4
+    }
   },
   {
     "case_id": "gold_10",
@@ -1179,8 +1249,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 2,
+      "D3": 4,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 3,
+      "D3": 5,
+      "D4": 3
+    }
   },
   {
     "case_id": "gold_08",
@@ -1623,8 +1703,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 4
+    }
   },
   {
     "case_id": "sample_02",
@@ -1729,8 +1819,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 5,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 5
+    }
   },
   {
     "case_id": "sample_03",
@@ -1915,8 +2015,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 3,
+      "D2": 4,
+      "D3": "n/a",
+      "D4": 3
+    },
+    "labels_b": {
+      "D1": 3,
+      "D2": 3,
+      "D3": "n/a",
+      "D4": 4
+    }
   },
   {
     "case_id": "sample_04",
@@ -2068,8 +2178,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 4,
+      "D4": 3
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 5,
+      "D4": 4
+    }
   },
   {
     "case_id": "sample_05",
@@ -2214,8 +2334,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 5,
+      "D3": "n/a",
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 5,
+      "D2": 5,
+      "D3": "n/a",
+      "D4": 5
+    }
   },
   {
     "case_id": "sample_06",
@@ -2372,8 +2502,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 3,
+      "D2": 4,
+      "D3": 4,
+      "D4": 3
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 3,
+      "D4": 4
+    }
   },
   {
     "case_id": "sample_07",
@@ -2529,8 +2669,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 5,
+      "D2": 4,
+      "D3": 5,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 5,
+      "D2": 5,
+      "D3": 4,
+      "D4": 4
+    }
   },
   {
     "case_id": "sample_08",
@@ -2686,8 +2836,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 3,
+      "D3": 3,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 3,
+      "D2": 4,
+      "D3": 4,
+      "D4": 3
+    }
   },
   {
     "case_id": "sample_09",
@@ -2837,8 +2997,18 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 5,
+      "D4": 4
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 3,
+      "D3": 4,
+      "D4": 5
+    }
   },
   {
     "case_id": "sample_10",
@@ -2992,7 +3162,17 @@
     },
     "rule_issues": [],
     "legal": true,
-    "labels_a": null,
-    "labels_b": null
+    "labels_a": {
+      "D1": 3,
+      "D2": 3,
+      "D3": 4,
+      "D4": 3
+    },
+    "labels_b": {
+      "D1": 4,
+      "D2": 4,
+      "D3": 3,
+      "D4": 3
+    }
   }
 ]
