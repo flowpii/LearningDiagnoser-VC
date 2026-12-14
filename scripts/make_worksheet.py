@@ -87,15 +87,17 @@ def render_worksheet(records: list[dict[str, Any]]) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="make_worksheet", description="生成第二标注工作单")
     parser.add_argument("--in", dest="source", default=str(ROOT / "tests" / "fixtures" / "eval_runs.json"))
+    parser.add_argument("--out", default=str(WORKSHEET), help="输出路径（默认金标集工作单）")
     args = parser.parse_args(argv)
     source = Path(args.source)
     if not source.is_file():
         print(f"找不到 {source}", file=sys.stderr)
         return 2
     records = [r for r in json.loads(source.read_text(encoding="utf-8")) if isinstance(r, dict)]
-    WORKSHEET.parent.mkdir(parents=True, exist_ok=True)
-    WORKSHEET.write_text(render_worksheet(records), encoding="utf-8")
-    print(f"已生成 {WORKSHEET}")
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render_worksheet(records), encoding="utf-8")
+    print(f"已生成 {out}")
     return 0
 
 

@@ -26,6 +26,8 @@ def cohen_kappa(a: list[str], b: list[str]) -> float | None:
     n = len(a)
     if n == 0 or n != len(b):
         return None
+    if len(set(a)) == 1 or len(set(b)) == 1:
+        return None          # 单列零方差：p_e ≡ p_o 恒成立，κ 恒为 0 且无解释力，不能报 0 误导
     labels = sorted(set(a) | set(b))
     po = sum(1 for x, y in zip(a, b) if x == y) / n
     ca, cb = Counter(a), Counter(b)
@@ -81,6 +83,7 @@ class Report:
     kappa: dict[str, float | None]
     unannotated: list[str] = field(default_factory=list)
     n_unmeasured: int = 0
+    zero_variance: set[str] = field(default_factory=set)   # κ 无法计算的单列零方差维度
 
     def passed(self) -> bool:
         return (
@@ -104,7 +107,14 @@ class Report:
         if self.n_unmeasured:
             lines.append(f"未测量 {self.n_unmeasured} 条（legal 为 null，不计入合法率分母）")
         for dim, v in self.kappa.items():
-            lines.append(f"κ({dim}) {v:.3f}" if v is not None else f"κ({dim}) 无法计算")
+            if v is None:
+                reason = "零方差列，无解释力" if dim in self.zero_variance else "缺第二标注者"
+                lines.append(f"κ({dim}) 无法计算（{reason}）")
+            else:
+                lines.append(f"κ({dim}) {v:.3f}")
+        if self.zero_variance:
+            dims = "、".join(sorted(self.zero_variance))
+            lines.append(f"注：κ({dims}) 需在未筛选样本集上另行测量（本集的入选门槛已使该维度零方差）")
         lines.append("结论：" + ("通过" if self.passed() else "未通过或数据不足"))
         return "\n".join(lines)
 
@@ -116,6 +126,7 @@ def evaluate(path: str | Path) -> Report:
     items: list[dict[str, Any]] = [r for r in records if isinstance(r, dict)]
     scored = scored_records(items)
     kappa: dict[str, float | None] = {}
+    zero_variance: set[str] = set()
     has_second_annotator = bool(scored) and all(
         r.get("labels_a") and r.get("labels_b") for r in scored
     )
@@ -123,10 +134,11 @@ def evaluate(path: str | Path) -> Report:
         if not has_second_annotator:
             kappa[d] = None      # 缺第二标注者：κ 无定义，不得回退成 1.0 / 0
             continue
-        kappa[d] = cohen_kappa(
-            [to_level(r["labels_a"].get(d)) for r in scored],
-            [to_level(r["labels_b"].get(d)) for r in scored],
-        )
+        ka = [to_level(r["labels_a"].get(d)) for r in scored]
+        kb = [to_level(r["labels_b"].get(d)) for r in scored]
+        if len(set(ka)) == 1 or len(set(kb)) == 1:
+            zero_variance.add(d)
+        kappa[d] = cohen_kappa(ka, kb)   # 零方差时内部也返回 None，两条路都不得报 0
     return Report(
         n_records=len(items),
         n_rejected=len(items) - len(scored),
@@ -135,6 +147,7 @@ def evaluate(path: str | Path) -> Report:
         kappa=kappa,
         unannotated=unannotated_cases(items),
         n_unmeasured=sum(1 for r in scored if r.get("legal") is None),
+        zero_variance=zero_variance,
     )
 
 

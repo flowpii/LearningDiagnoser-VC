@@ -32,6 +32,13 @@ def test_kappa_is_none_when_everything_in_one_bucket():
     assert cohen_kappa(["high"] * 5, ["high"] * 5) is None
 
 
+def test_kappa_none_when_one_column_zero_variance():
+    """P14 的结构性问题：单列零方差时 p_e ≡ p_o，κ 恒为 0——0 是合法值但无解释力，
+    必须报无法计算，否则会被读成「机遇级一致」。"""
+    assert cohen_kappa(["high"] * 5, ["high"] * 4 + ["mid"]) is None
+    assert cohen_kappa(["high"] * 4 + ["mid"], ["high"] * 5) is None
+
+
 def test_kappa_rejects_length_mismatch():
     assert cohen_kappa(["high"], ["high", "low"]) is None
 
@@ -139,6 +146,29 @@ def test_same_bucket_everywhere_kappa_is_none_not_one(tmp_path):
     assert report.kappa["D1"] is None
     assert report.kappa["D1"] != 1.0
     assert report.agreement == 1.0      # 一致率可算（两份标注都在），κ 不可算
+
+
+def test_zero_variance_column_rendered_distinctly(tmp_path):
+    """P14 真实场景：a 列全 high（金标入选门槛 D1≥4 所致），κ 必须报零方差而不是 0.000。"""
+    records = [
+        {"case_id": f"s0{i}", "expected_class": "concept_only", "legal": True,
+         "labels_a": {"D1": 5, "D3": "n/a"}, "labels_b": {"D1": 4, "D3": "n/a"}}
+        for i in range(1, 5)
+    ] + [{"case_id": "s05", "expected_class": "concept_only", "legal": True,
+          "labels_a": {"D1": 5, "D3": "n/a"}, "labels_b": {"D1": 3, "D3": "n/a"}}]
+    path = tmp_path / "eval_runs.json"
+    path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+    report = evaluate(path)
+    text = report.render()
+
+    assert report.kappa["D1"] is None
+    assert report.zero_variance == {"D1", "D3"}   # 夹具里 D3 两列也全是 n/a → 同样零方差
+    assert "κ(D1) 无法计算（零方差列，无解释力）" in text
+    # 防误导：κ 行不得出现 0.000（合法值但无解释力，与「无法计算」含义不同）
+    kappa_lines = [line for line in text.splitlines() if line.startswith("κ")]
+    assert kappa_lines == ["κ(D1) 无法计算（零方差列，无解释力）", "κ(D3) 无法计算（零方差列，无解释力）"]
+    assert "需在未筛选样本集上另行测量" in text
 
 
 # ---------- 「算不出」要能指出缺哪几条 ----------
