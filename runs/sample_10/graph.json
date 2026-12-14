@@ -1,0 +1,146 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "缓存击穿",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "热点 key 过期瞬间",
+          "大量并发请求同时未命中缓存",
+          "请求直接落到数据库"
+        ],
+        "notes": "强调单个热点 key 失效引发的并发穿透"
+      },
+      "output_space": {
+        "concept": "缓存击穿",
+        "negative": [
+          "缓存雪崩",
+          "缓存穿透"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "缓存雪崩",
+        "缓存穿透"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "数据库瞬时压力激增",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "数据库 QPS 短时陡增",
+          "连接数飙升",
+          "响应时间变长"
+        ],
+        "notes": "压力是瞬时而非持续"
+      },
+      "output_space": {
+        "concept": "数据库瞬时压力激增",
+        "negative": [
+          "数据库平稳负载"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "数据库平稳负载"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "缓存击穿 → 数据库瞬时压力激增",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "热点 key 并发量",
+          "缓存失效时长",
+          "数据库承载能力"
+        ],
+        "notes": "并发越高、失效窗口越长，压力越大"
+      },
+      "output_space": {
+        "concept": "数据库瞬时压力激增",
+        "negative": []
+      },
+      "mediators": [
+        "热点 key 并发量",
+        "缓存失效时长",
+        "数据库承载能力"
+      ],
+      "relation_type": "positive",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

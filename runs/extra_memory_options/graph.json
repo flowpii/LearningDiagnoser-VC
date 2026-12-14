@@ -1,0 +1,136 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "题干关键词识别",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "题干中的时间、人物、事件名词",
+          "设问指向（原因/影响/评价）"
+        ],
+        "notes": "只提取题干显性线索，不涉及选项"
+      },
+      "output_space": {
+        "concept": "题干关键词识别",
+        "negative": [
+          "选项关键词识别"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "选项关键词识别"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "选项文本记忆",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "选项字母与文字表述的对应",
+          "选项中的绝对化措辞"
+        ],
+        "notes": "以选项原文为记忆单位"
+      },
+      "output_space": {
+        "concept": "选项文本记忆",
+        "negative": [
+          "选项含义理解"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "选项含义理解"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "output_concept",
+      "name": "真题答案选项匹配",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "题干关键词与选项文本的对应关系",
+          "同一题干下不同选项的区分度"
+        ],
+        "notes": "输出为可直接作答的选项"
+      },
+      "output_space": {
+        "concept": "真题答案选项匹配",
+        "negative": [
+          "基于史实推理作答",
+          "基于选项长度猜答"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "基于史实推理作答",
+        "基于选项长度猜答"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

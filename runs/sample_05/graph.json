@@ -1,0 +1,137 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "embedding 向量召回",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "查询与文档是否编码为稠密向量",
+          "是否用向量相似度（余弦/内积）排序",
+          "是否依赖语义相近而非字面重合"
+        ],
+        "notes": "以语义空间距离为召回依据"
+      },
+      "output_space": {
+        "concept": "embedding 向量召回",
+        "negative": [
+          "关键词倒排召回"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "关键词倒排召回"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "关键词倒排召回",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否建立词项到文档的倒排索引",
+          "是否按查询词项精确匹配命中",
+          "是否依赖字面重合与词频统计"
+        ],
+        "notes": "以词项匹配为召回依据"
+      },
+      "output_space": {
+        "concept": "关键词倒排召回",
+        "negative": [
+          "embedding 向量召回"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "embedding 向量召回"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "output_concept",
+      "name": "两类召回方式的适用边界",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "查询是否含明确关键词/专有名词",
+          "查询是否口语化或需语义泛化",
+          "是否要求可解释的命中依据"
+        ],
+        "notes": "按查询特征判断该用哪类召回"
+      },
+      "output_space": {
+        "concept": "两类召回方式的适用边界",
+        "negative": [
+          "两类召回无差别混用"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "两类召回无差别混用"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

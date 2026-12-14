@@ -1,0 +1,138 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "相似度打分",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "查询向量与文档向量的内积或余弦值",
+          "打分是否随相关性单调"
+        ],
+        "notes": "先有全库打分才能谈排序截断"
+      },
+      "output_space": {
+        "concept": "相似度打分",
+        "negative": [
+          "随机打分",
+          "按文档ID排序"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "随机打分",
+        "按文档ID排序"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "候选集排序",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否按分数从高到低排列",
+          "排序是否覆盖全库候选"
+        ],
+        "notes": "排序是截断的前置步骤"
+      },
+      "output_space": {
+        "concept": "候选集排序",
+        "negative": [
+          "未排序的候选集合"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "未排序的候选集合"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "output_concept",
+      "name": "Top-k 截断",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "只保留排序后前 k 条",
+          "k 为人为设定的整数"
+        ],
+        "notes": "k 是截断位置而非阈值分数"
+      },
+      "output_space": {
+        "concept": "Top-k 截断",
+        "negative": [
+          "分数阈值过滤",
+          "全量返回"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "分数阈值过滤",
+        "全量返回"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

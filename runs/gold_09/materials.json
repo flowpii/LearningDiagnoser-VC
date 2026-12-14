@@ -1,0 +1,383 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：判别学习率的条件",
+    "content": "若某超参数出现在参数更新式中、直接乘在梯度项上，决定每一步沿负梯度方向走多远，且不改变损失函数本身的形式，则可作为判别依据归入「学习率」；反之，若它只作用于损失函数的惩罚项或只作用于历史梯度的累积，则不属于学习率。",
+    "align": {},
+    "causal": {
+      "cause": "该系数直接乘在梯度项上并决定每步更新步长，且不改变损失函数形式",
+      "effect": "因此可判定为学习率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：SGD 更新式里的 0.01",
+    "content": "某模型用 SGD 训练，更新式写作 θ ← θ − 0.01·∇L(θ)，其中乘在梯度前的 0.01 直接决定每步参数沿负梯度方向挪多远，调大它参数一步跨得更远、调小它一步挪得更近，这个 0.01 就是学习率。",
+    "align": {},
+    "causal": {
+      "cause": "该系数乘在梯度前、直接缩放每步参数更新的步长",
+      "effect": "因此归入学习率这一概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：梯度更新式里乘在梯度上的步长系数",
+    "content": "某模型训练时，优化器每步按 θ ← θ − η·g 更新参数，其中 η 取 0.01，g 为当前小批量梯度；调参时把 η 从 0.01 改成 0.001，参数每步移动的距离随之缩小，训练损失下降变慢。这个乘在梯度上、直接决定每步参数更新步长大小的系数 η，就是学习率。",
+    "align": {},
+    "causal": {
+      "cause": "该系数乘在梯度上并直接决定每步参数更新的步长大小，符合学习率的输入信号特征",
+      "effect": "因此归入学习率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：梯度更新式中的步长乘数",
+    "content": "在随机梯度下降中，参数按 θ ← θ − η·∇L(θ) 更新，其中 η 取 0.01；这个乘在梯度前面的系数 η 就是学习率，它直接决定每一步参数沿负梯度方向移动多远。",
+    "align": {},
+    "causal": {
+      "cause": "该系数乘在梯度上并直接缩放每步参数更新的幅度",
+      "effect": "因此归入学习率这一概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：调小学习率后损失下降更平稳",
+    "content": "训练一个图像分类网络时，把优化器更新式里的步长系数从 0.1 调到 0.01，也就是调小学习率，之后训练损失曲线不再剧烈震荡，而是平稳下降。这个被调小的步长系数就是学习率。",
+    "align": {},
+    "causal": {
+      "cause": "该系数直接乘在梯度上决定每步参数更新的幅度，调小它后更新步长变短",
+      "effect": "因此归入学习率，而非正则化系数或动量系数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "反例 1：把正则化系数当成学习率",
+    "content": "训练时在损失函数里加了一项 λ‖w‖²，λ 取 0.01 用来压制权重幅度，这个现象 b 不是 学习率，它是正则化系数，不参与参数更新步长的缩放。",
+    "align": {},
+    "causal": {
+      "cause": "该系数只出现在损失函数的惩罚项中，不乘在梯度更新步上",
+      "effect": "因此不归入学习率，而归入正则化系数"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：权重衰减项不是学习率",
+    "content": "训练时在损失函数里加上 λ‖w‖² 来抑制权重过大，这个 λ 是正则化系数，现象 b 不是学习率。",
+    "align": {},
+    "causal": {
+      "cause": "该系数作用于损失函数惩罚项而非参数更新步长",
+      "effect": "因此归入正则化系数，不归入学习率"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：学习率与正则化系数、动量系数",
+    "content": "正例中，优化器每步沿梯度方向把参数移动的步长系数就是学习率，它直接决定单步更新幅度；负例中，损失函数里对权重大小施加惩罚的系数不是学习率，它只改变优化目标而不决定步长。两者对照可见：学习率作用于参数更新式，正则化系数作用于损失函数。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "学习率出现在参数更新式中作为步长乘数，而正则化系数出现在损失函数中作为惩罚权重",
+      "effect": "因此前者归入学习率，后者归入正则化系数，二者判别依据是作用位置而非数值大小"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：训练效果的判别条件",
+    "content": "若训练损失随迭代持续下降并趋于平稳，且验证集指标同步收敛、不再明显波动，则可判定训练效果良好，归入「训练效果」这一概念；反之，若损失曲线震荡发散或验证指标长期不收敛，则不能仅凭训练轮数或参数规模判定训练效果。",
+    "align": {},
+    "causal": {
+      "cause": "损失曲线下降并平稳、验证指标收敛，满足训练效果的判据",
+      "effect": "因此可归入训练效果良好"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：损失曲线收敛体现训练效果",
+    "content": "某三层全连接网络在 MNIST 上训练，训练损失从 2.31 逐轮下降到 0.08，验证集准确率在第 8 轮后稳定在 97% 不再明显上升，损失曲线趋于平缓。这一具体现象因损失曲线收敛、验证指标稳定，符合以损失曲线形态与收敛性判断训练效果的判据，故归入「训练效果」。",
+    "align": {},
+    "causal": {
+      "cause": "训练损失持续下降并趋于平缓、验证集指标收敛稳定，满足以损失曲线形态与收敛性判断训练效果的判据",
+      "effect": "因此归入「训练效果」这一输出概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：损失曲线平稳下降并收敛",
+    "content": "某三层全连接网络在训练集上的损失从 2.31 逐轮降到 0.18，曲线平滑无剧烈震荡；验证集准确率在第 40 轮后稳定在 0.91 不再明显上升，说明训练效果良好。",
+    "align": {},
+    "causal": {
+      "cause": "训练损失随迭代平稳下降且验证集指标收敛",
+      "effect": "因此判定训练效果良好"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：损失曲线平稳下降并收敛",
+    "content": "某图像分类模型训练时，训练损失随迭代从 2.31 逐步降到 0.42，曲线平滑无剧烈震荡；验证集准确率在第 18 轮后连续 5 轮波动小于 0.3% 并稳定在 91% 左右，说明训练效果良好。",
+    "align": {},
+    "causal": {
+      "cause": "训练损失随迭代持续下降且验证集指标收敛稳定",
+      "effect": "因此归入训练效果良好"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：损失曲线平稳下降且验证指标收敛",
+    "content": "某图像分类模型训练时，训练损失随迭代从 2.31 平稳降到 0.42，曲线没有剧烈震荡；同时验证集准确率在第 18 轮后连续 5 轮波动小于 0.3% 并趋于稳定，说明训练过程已收敛，这属于训练效果良好。",
+    "align": {},
+    "causal": {
+      "cause": "训练损失曲线平稳下降且验证集指标收敛，满足以损失曲线形态与收敛性判断训练效果的判据",
+      "effect": "因此归入训练效果良好这一类"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：参数量大不等于训练效果好",
+    "content": "某团队把模型从 1 亿参数扩到 10 亿参数，参数量显著增大，但训练损失曲线震荡不降、验证集指标迟迟不收敛，这种现象不是训练效果，它反映的是模型容量，不能作为训练效果的判据。",
+    "align": {},
+    "causal": {
+      "cause": "只观察到参数量增大，而损失曲线震荡、验证指标不收敛，缺少损失下降与收敛的证据",
+      "effect": "因此不归入训练效果，而归为模型容量"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：参数量大不等于训练效果好",
+    "content": "某团队把模型从 1 亿参数扩到 10 亿参数，验证集指标却几乎没动，损失曲线下降缓慢且提前进入平台期，这种「参数量大但损失不降、指标不收敛」的现象 b 不是 训练效果，它反映的是 模型容量 这一因素，而非训练过程本身的好坏。",
+    "align": {},
+    "causal": {
+      "cause": "现象 b 的判据落在模型规模而非损失曲线形态与收敛性上",
+      "effect": "因此不归入 训练效果，而应归入 模型容量"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：训练效果与模型容量",
+    "content": "正例：训练损失随迭代稳定下降、验证集指标在若干轮后收敛，说明训练过程有效，归入训练效果。负例：现象 b 不是模型容量——参数量大、层数深只说明模型容量，不能据此判断训练是否收敛。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例依据损失曲线下降与验证指标收敛，负例依据参数量与层数",
+      "effect": "前者归入训练效果，后者归入模型容量而非训练效果"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：学习率—训练效果非线性判据",
+    "content": "当学习率从很小逐步增大时，训练损失先明显下降、到达某个区间后下降最快，继续增大则损失不再下降甚至震荡上升，这种「先改善后恶化、存在最优区间」的走势即可判定为学习率与训练效果之间的非线性关系。判别依据：若学习率与训练效果的变化率随学习率取值而改变（不是固定斜率），且存在一个使训练效果最好的中间取值，就归入非线性关系。",
+    "align": {},
+    "causal": {
+      "cause": "学习率与训练效果的变化率随学习率取值改变且存在最优中间区间",
+      "effect": "因此归入非线性关系而非线性或单调关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：学习率过大导致训练发散",
+    "content": "某模型训练时学习率设为 1.0，前几个 batch 损失从 2.3 迅速跳到 15.7 再涨到 NaN，参数更新幅度远超合理范围，训练效果崩溃。该现象归入「学习率 → 训练效果」的非线性关系，因为学习率超过临界值后损失随学习率增大而急剧恶化，呈现饱和后反转的非线性特征。",
+    "align": {},
+    "causal": {
+      "cause": "学习率取值过大，超出损失曲面稳定下降的曲率允许范围，参数更新步长过大",
+      "effect": "训练损失急剧上升并发散，训练效果崩溃，因此归入学习率与训练效果的非线性关系中的恶化区间"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "中介因子 1：batch size 经由损失曲面曲率影响训练效果",
+    "content": "学习率取值大小作为输入，先改变损失曲面曲率这一中介：batch size 越大，梯度噪声越小、有效曲率越平缓，同一学习率下可稳定迈出的步长越大；曲率变化再传导到输出，表现为训练效果从震荡发散转为平稳收敛。即输入（学习率）→中介（损失曲面曲率，受 batch size 调节）→输出（训练效果）。",
+    "align": {},
+    "causal": {
+      "cause": "学习率取值大小经 batch size 调节损失曲面曲率，曲率决定可承受步长",
+      "effect": "因此训练效果随曲率与学习率的匹配程度而改变"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "损失曲面曲率",
+      "batch size"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：学习率与训练效果呈非线性关系",
+    "content": "学习率与训练效果之间是非线性关系：学习率过小时，损失下降缓慢、收敛需要很多步；学习率适中时，损失快速稳定下降；学习率过大时，损失震荡甚至发散。也就是说，训练效果随学习率变化先改善后恶化，存在一个较优区间，而不是学习率越大或越小就单调越好，呈现边际递减与饱和后反转的非线性形态。",
+    "align": {},
+    "causal": {
+      "cause": "学习率取值偏离较优区间时，损失曲面上的更新步长过小导致进展缓慢，或过大导致越过谷底产生震荡发散",
+      "effect": "因此训练效果随学习率呈先升后降的非线性变化，而非单调正相关或负相关"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": "nonlinear"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：Adam 优化器里的步长超参",
+    "content": "某团队训练图像分类网络时使用 Adam 优化器，配置文件中写了 lr=3e-4，并把它作为每次参数更新时乘在更新方向上的步长系数；同时另设 weight_decay=1e-2 和 beta1=0.9。请推测：若把 lr 从 3e-4 调到 3e-2，训练初期损失曲线最可能出现什么变化，并说明 lr 在该配置中对应哪个概念、weight_decay 与 beta1 又分别对应什么概念。",
+    "align": {},
+    "causal": {
+      "cause": "lr 是乘在参数更新方向上的步长系数，直接决定每步移动幅度",
+      "effect": "因此 lr 归入学习率；调大后步长过大，推测损失震荡甚至发散"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：学习率过大时的训练曲线判断",
+    "content": "某团队训练一个图像分类网络，把初始学习率设为 0.5，训练 30 个 epoch。观察到训练损失在前 5 个 epoch 内从 2.3 剧烈震荡到 4.1，之后一直上下大幅跳动，验证集准确率停在 0.32 附近不再上升。请推测：按损失曲线形态与收敛性判断，该模型的训练效果应归为哪一类？并说明依据。",
+    "align": {},
+    "causal": {
+      "cause": "学习率过大导致损失曲线剧烈震荡且验证指标不收敛",
+      "effect": "因此判定训练效果差，不归入训练效果良好的情形"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：迁移到小样本微调场景推测输出",
+    "content": "某团队在 8 张卡上对 7B 模型做小样本指令微调，数据仅 3000 条，他们把学习率从 2e-5 逐步调到 5e-4 并记录验证集损失：2e-5 时损失下降极慢，1e-4 时损失稳定下降并收敛到最低点，3e-4 时损失先降后剧烈抖动，5e-4 时损失在前 200 步就冲高并再未回落。请推测：若继续把学习率提高到 1e-3，验证集损失最可能出现什么变化，并说明该变化与学习率之间属于哪种关系类型。",
+    "align": {},
+    "causal": {
+      "cause": "学习率继续增大越过稳定区间，更新步长超过损失曲面可承受范围",
+      "effect": "因此推测损失迅速上升甚至发散，且整体呈现先降后升的非线性关系"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

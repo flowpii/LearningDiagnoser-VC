@@ -1,0 +1,149 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "注意力机制",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否对输入序列各位置分配不同权重",
+          "权重是否由查询与键的相似度计算",
+          "权重是否归一化后加权求和"
+        ],
+        "notes": "核心是动态加权聚合，而非固定权重"
+      },
+      "output_space": {
+        "concept": "注意力机制",
+        "negative": [
+          "全连接层",
+          "固定池化"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "全连接层",
+        "固定池化"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "全连接层",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "每个输出单元是否与全部输入单元相连",
+          "权重是否与输入位置无关（静态权重）",
+          "是否逐位置独立变换"
+        ],
+        "notes": "权重固定、不随输入内容变化"
+      },
+      "output_space": {
+        "concept": "全连接层",
+        "negative": [
+          "注意力机制",
+          "卷积层"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "注意力机制",
+        "卷积层"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "注意力机制与全连接层的组合关系",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "注意力输出维度",
+          "全连接层隐藏单元数",
+          "是否在注意力后接全连接做特征变换"
+        ],
+        "notes": "注意力负责聚合，全连接负责逐位置非线性变换"
+      },
+      "output_space": {
+        "concept": "注意力机制与全连接层的组合关系",
+        "negative": []
+      },
+      "mediators": [
+        "注意力输出维度",
+        "全连接层隐藏单元数",
+        "激活函数",
+        "残差连接"
+      ],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

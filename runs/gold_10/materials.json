@@ -1,0 +1,384 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界例：可作为 Agent 路由策略判别依据的条件",
+    "content": "若一个系统在真正执行任务之前，先根据请求特征（如问题类型、所需工具、领域标签）从多条候选执行路径中选定一条，再交由对应的 Agent 执行，且该选择发生在运行前而非失败后，则可作为判别依据归入 Agent 路由策略；反之，若只有单一固定流程、或仅在失败后重试兜底，则不满足该判据。",
+    "align": {},
+    "causal": {
+      "cause": "系统在运行前依据请求特征从多条候选路径中选择执行 Agent",
+      "effect": "因此满足 Agent 路由策略的判别条件，可归入该概念"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：客服工单按类型分派到不同 Agent",
+    "content": "某客服系统收到工单后，先读取工单的「问题类型」字段：退款类交给退款处理 Agent，物流类交给物流查询 Agent，账号类交给账号安全 Agent，选定之后才进入该 Agent 的执行流程。这一具体现象因「在运行前依据请求特征选定唯一执行 Agent，再按该 Agent 的流程执行」而归入 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "工单进入执行前先按问题类型特征选定对应 Agent，选路发生在执行之前",
+      "effect": "因此归入 Agent 路由策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：按请求类型先选 Agent 再执行",
+    "content": "客服入口收到用户请求后，先根据请求特征（是否涉及退款、是否涉及技术故障、是否只是闲聊）在运行前决定走向，选择退款 Agent、技术支持 Agent 或闲聊 Agent 中的一条候选执行路径，再交给对应 Agent 执行，这属于 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "系统在运行前依据请求特征在多条候选执行路径中选择一条，满足“先选路再执行”的判据",
+      "effect": "因此归入 Agent 路由策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：客服工单按意图分流到不同 Agent",
+    "content": "某客服系统在收到用户工单后，先读取工单文本判断意图：退款类工单交给退款处理 Agent，技术故障类工单交给排障 Agent，账号问题交给账号 Agent；系统在真正执行处理动作之前就根据请求特征选定了走哪条 Agent 路径，这属于 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "系统在运行前依据工单意图特征在多条候选 Agent 执行路径中选定一条再执行",
+      "effect": "因此归入 Agent 路由策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：按请求特征先选 Agent 再执行",
+    "content": "某客服系统在收到用户请求后，先读取请求中的业务类型与紧急程度，再据此从退款 Agent、物流 Agent、投诉 Agent 三条候选执行路径中选定一条，然后才启动该 Agent 执行；这种在运行前按请求特征决定走向的做法属于 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "系统在运行前依据请求特征从多条候选执行路径中选定一条再执行",
+      "effect": "因此归入 Agent 路由策略"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：单 Agent 固定流程不是路由策略",
+    "content": "某客服系统只部署一个 Agent，所有用户请求都走同一条固定的“意图识别→知识检索→回复生成”流水线，运行前不按请求特征选择不同 Agent，也不存在多条候选执行路径；这种单 Agent 固定流程不是 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "全部请求共用唯一 Agent 与固定流水线，运行前没有按请求特征选路的决策点",
+      "effect": "因此不归入 Agent 路由策略，而属于单 Agent 固定流程"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：单 Agent 固定流程",
+    "content": "某客服系统只部署一个 Agent，所有用户请求都按同一套固定流程依次执行，运行前不做任何路径选择，这属于单 Agent 固定流程，不是 Agent 路由策略。",
+    "align": {},
+    "causal": {
+      "cause": "只有单一 Agent 且执行流程固定、运行前不存在候选路径选择",
+      "effect": "因此不归入 Agent 路由策略，而属于单 Agent 固定流程"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：先选路再执行 vs 固定流程",
+    "content": "正例：客服入口先按请求特征（是否涉及退款、是否涉及技术故障）选择不同 Agent，再进入对应执行路径，这属于 Agent 路由策略。反例：所有请求都进入同一个固定流程，不按请求特征分派，这属于单 Agent 固定流程，不是 Agent 路由策略。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例在运行前按请求特征选择不同 Agent，反例不按请求特征分派",
+      "effect": "正例归入 Agent 路由策略，反例归入单 Agent 固定流程"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "上界例：新业务场景适配度的判别条件",
+    "content": "判断一个 Agent 路由策略是否具备「新业务场景适配度」，可看三条判别依据：其一，评估数据取自新场景的真实流量，而非旧场景的离线回放；其二，路由命中率在新场景上达到可接受水平，任务完成率不因场景迁移而显著下滑；其三，人工兜底比例维持在低位，说明策略能自主覆盖新场景的长尾请求。三条同时满足即可归入新业务场景适配度，缺一不可。",
+    "align": {},
+    "causal": {
+      "cause": "评估基于新场景真实流量且路由命中率、任务完成率达标、人工兜底比例低",
+      "effect": "因此可判定该路由策略具备新业务场景适配度"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：新场景真实流量表现",
+    "content": "某客服 Agent 上线到新的售后工单场景后，在真实流量上路由命中率达到 91%、任务完成率 87%，人工兜底比例仅 9%，这些指标直接反映该 Agent 在新业务场景中的适配程度，因此归入「新业务场景适配度」。",
+    "align": {},
+    "causal": {
+      "cause": "以新场景真实流量上的路由命中率、任务完成率与人工兜底比例作为判据",
+      "effect": "因此归入新业务场景适配度"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：新场景真实流量上的适配表现",
+    "content": "某客服 Agent 上线到一个全新的业务场景（跨境退换货咨询）后，用该场景真实流量统计：路由命中率 92%、任务完成率 87%、人工兜底比例 8%，三项指标均在新场景真实流量上达标，说明该 Agent 对新业务场景的适配度高，即新业务场景适配度良好。",
+    "align": {},
+    "causal": {
+      "cause": "以新场景真实流量上的路由命中率、任务完成率、人工兜底比例作为判据且均达标",
+      "effect": "因此判定为新业务场景适配度高"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：新场景真实流量上的适配表现",
+    "content": "某客服 Agent 上线到一个此前未覆盖的新业务场景后，用该场景连续一周的真实用户会话做评估：路由命中率达到 91%，任务完成率 87%，人工兜底比例从初期的 22% 降到 9%。这些指标都取自新场景的真实流量，说明该 Agent 在新业务场景上的适配度良好，因此归入「新业务场景适配度」这一概念。",
+    "align": {},
+    "causal": {
+      "cause": "评估信号取自新场景真实流量，且路由命中率、任务完成率、人工兜底比例均达到可用水平",
+      "effect": "因此判定该 Agent 在新业务场景上适配度良好，归入「新业务场景适配度」"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：新场景真实流量上的适配度判定",
+    "content": "某客服 Agent 上线到新的售后工单场景后，用该场景真实流量统计：路由命中率 91%，任务完成率 87%，人工兜底比例 9%，三项指标均在新场景真实流量上取得，因此判定其新业务场景适配度高。",
+    "align": {},
+    "causal": {
+      "cause": "以新场景真实流量上的路由命中率、任务完成率与人工兜底比例作为判据",
+      "effect": "因此归入新业务场景适配度高"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：旧场景历史准确率不能代表新场景适配度",
+    "content": "某团队把旧场景上历史准确率 92% 的模型直接搬到新业务场景，未在新场景真实流量上测路由命中率与任务完成率，就宣称适配良好；这种只看旧场景历史准确率的现象 b 不是 新业务场景适配度。",
+    "align": {},
+    "causal": {
+      "cause": "仅凭旧场景历史准确率判断，未在新场景真实流量上验证路由命中率与任务完成率",
+      "effect": "因此不能归入新业务场景适配度"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：旧场景历史准确率不能代表新场景适配度",
+    "content": "某团队把旧场景历史准确率当作新业务场景适配度的依据，但新场景真实流量上的路由命中率、任务完成率与人工兜底比例都未纳入评估，这一现象 b 不是 旧场景历史准确率，不能据此判定新业务场景适配度。",
+    "align": {},
+    "causal": {
+      "cause": "仅凭旧场景历史准确率作依据，未在新场景真实流量上考察路由命中率、任务完成率与人工兜底比例",
+      "effect": "因此不能归入新业务场景适配度，判为负例"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：新场景真实流量表现 vs 旧场景历史准确率",
+    "content": "正例看新业务场景真实流量上的路由命中率、任务完成率与人工兜底比例，据此判断新业务场景适配度；负例只看旧场景历史准确率，那不能代表新场景适配度。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "正例依据新场景真实流量指标，负例依据旧场景历史准确率",
+      "effect": "正例归入新业务场景适配度，负例不归入"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界例：可判别为高适配度的路由策略条件",
+    "content": "若某路由策略同时满足：路由特征维度覆盖新场景的主要意图区分点（如按任务类型、时效要求、数据敏感度分层）、路由规则复杂度控制在可维护范围内（规则条数与嵌套层数不随场景膨胀失控）、冷启动样本量足以支撑每类路由分支的初始判定、兜底策略覆盖度能接住未命中分支的请求，则可判别该路由策略对新业务场景的适配度为高。反之，任一条件明显缺失时，适配度判别应下调。",
+    "align": {},
+    "causal": {
+      "cause": "路由特征维度、规则复杂度、冷启动样本量与兜底覆盖度四项同时达到可判别阈值",
+      "effect": "因此可将该路由策略归入新业务场景适配度为高的类别"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：冷启动样本极少时的路由适配",
+    "content": "某团队把 Agent 路由策略迁移到一个全新业务场景，该场景冷启动样本量只有几十条，路由特征维度却沿用旧场景的十余维，路由规则复杂度也照搬旧版多层条件分支，结果新业务场景适配度明显偏低：大量请求被兜底策略接走，路由命中率不足四成。这一具体现象因冷启动样本量过小、特征维度与规则复杂度相对样本量过高，使路由策略无法在该场景收敛，故归入「新业务场景适配度低」这一概念之下。",
+    "align": {},
+    "causal": {
+      "cause": "冷启动样本量仅几十条，而路由特征维度十余维、规则复杂度为多层条件分支，样本不足以支撑该复杂度",
+      "effect": "路由无法收敛、兜底策略承接大量请求，因此归入新业务场景适配度低"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "因素例 1：路由特征维度经匹配粒度影响适配度",
+    "content": "为新业务场景设计路由策略时，把路由特征维度从单一意图标签扩展到意图、实体、时效三类特征，输入侧特征更丰富后，中介环节的匹配粒度随之变细，输出侧的新业务场景适配度因此提升；但特征维度继续增加时，匹配粒度收益趋于饱和，适配度提升放缓。",
+    "align": {},
+    "causal": {
+      "cause": "路由特征维度增加使匹配粒度变细",
+      "effect": "新业务场景适配度提升并趋于饱和"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "路由特征维度"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：路由策略设计到新场景适配度的非线性关系",
+    "content": "路由特征维度、路由规则复杂度、冷启动样本量与兜底策略覆盖度对「新业务场景适配度」呈非线性关系：初期增加特征维度或补充冷启动样本，适配度快速上升；但超过一定阈值后，规则复杂度继续上升会带来边际递减甚至饱和，适配度不再线性增长，甚至因规则过拟合而回落。",
+    "align": {},
+    "causal": {
+      "cause": "路由特征维度、规则复杂度、冷启动样本量与兜底覆盖度共同作用，且收益随投入增加呈边际递减与饱和",
+      "effect": "因此新业务场景适配度与设计投入之间表现为非线性关系，而非恒定或线性增长"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "路由特征维度",
+      "路由规则复杂度",
+      "冷启动样本量",
+      "兜底策略覆盖度"
+    ],
+    "relation_type": "nonlinear"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：智能家居指令分发场景",
+    "content": "某智能家居中控收到用户语音指令后，先根据指令内容判断是控制灯光、调节温度还是播放音乐，再调用对应的专用 Agent 执行；若指令模糊则询问澄清。请推测该系统的输出是否属于 Agent 路由策略，并说明理由。",
+    "align": {},
+    "causal": {},
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：跨境售后工单分流场景的适配度推测",
+    "content": "某团队把原先用于国内电商咨询的 Agent 路由策略，直接搬到跨境售后工单分流场景。上线首周观测到：路由命中率 61%，任务完成率 54%，人工兜底比例 38%；而该策略在国内旧场景的历史准确率为 92%。请推测：该策略在跨境售后工单分流这一新业务场景上的适配度应判为高还是低，并说明你依据哪些信号、为什么不看旧场景历史准确率。",
+    "align": {},
+    "causal": {
+      "cause": "验证题要求依据新场景真实流量上的路由命中率、任务完成率与人工兜底比例作判断",
+      "effect": "因此需推出该策略在新业务场景适配度上判为偏低"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：跨境多语言客服路由的适配度推测",
+    "content": "某团队要把现有 Agent 路由策略迁移到一个跨境多语言客服场景：路由特征维度从原来的 3 维扩到 12 维（含语种、时区、合规区域），路由规则复杂度由 8 条涨到 60 余条，冷启动样本量只有约 200 条对话，兜底策略覆盖度中等（能兜住语种识别失败，但兜不住合规拦截）。请推测该路由策略在新场景下的适配度大致处于什么水平，并说明四个因素中哪一个最可能成为主要瓶颈、适配度随规则复杂度继续增加会呈现怎样的走势。",
+    "align": {},
+    "causal": {
+      "cause": "路由特征维度骤增、规则复杂度高而冷启动样本量仅约 200 条，兜底覆盖不完整",
+      "effect": "推测适配度偏低，主要瓶颈为冷启动样本量，且随规则复杂度继续增加适配度先升后降、呈边际递减"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

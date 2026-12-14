@@ -1,0 +1,177 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "教师模型",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "模型规模与参数量",
+          "是否已训练收敛",
+          "是否只提供前向输出"
+        ],
+        "notes": "知识蒸馏中作为知识来源的已训练大模型"
+      },
+      "output_space": {
+        "concept": "教师模型",
+        "negative": [
+          "学生模型"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "学生模型"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "学生模型",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "模型规模小于教师",
+          "待训练参数",
+          "接收蒸馏损失"
+        ],
+        "notes": "蒸馏中被训练的小模型"
+      },
+      "output_space": {
+        "concept": "学生模型",
+        "negative": [
+          "教师模型"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "教师模型"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "input_concept",
+      "name": "软标签",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "教师输出的类别概率分布",
+          "带温度 T 的 softmax 输出",
+          "各类别间相对大小"
+        ],
+        "notes": "含类别间相似性信息，非 one-hot"
+      },
+      "output_space": {
+        "concept": "软标签",
+        "negative": [
+          "硬标签"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "硬标签"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm4",
+      "role": "output_concept",
+      "name": "蒸馏损失",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "学生软输出与教师软输出的差异",
+          "KL 散度项",
+          "与硬标签交叉熵的加权和"
+        ],
+        "notes": "训练学生模型所用的总损失"
+      },
+      "output_space": {
+        "concept": "蒸馏损失",
+        "negative": [
+          "普通交叉熵损失"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "普通交叉熵损失"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3",
+    "sm4"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3",
+    "sm4"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

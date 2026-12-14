@@ -1,0 +1,143 @@
+{
+  "knowledge_class": "concept_only",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "SYN 报文与初始序号",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "SYN 标志位置 1",
+          "携带客户端初始序号 seq=x",
+          "不携带 ACK 标志"
+        ],
+        "notes": "客户端主动发起连接的第一步"
+      },
+      "output_space": {
+        "concept": "SYN 报文",
+        "negative": [
+          "ACK 报文",
+          "FIN 报文"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "ACK 报文",
+        "FIN 报文"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "input_concept",
+      "name": "SYN+ACK 报文与确认号",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "SYN 与 ACK 标志同时置 1",
+          "确认号 ack=x+1",
+          "携带服务端初始序号 seq=y"
+        ],
+        "notes": "服务端对 SYN 的应答，同时完成确认与自身序号通告"
+      },
+      "output_space": {
+        "concept": "SYN+ACK 报文",
+        "negative": [
+          "纯 SYN 报文",
+          "纯 ACK 报文"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "纯 SYN 报文",
+        "纯 ACK 报文"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "output_concept",
+      "name": "第三次 ACK 与连接建立",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "ACK 标志置 1",
+          "确认号 ack=y+1",
+          "序号 seq=x+1"
+        ],
+        "notes": "客户端确认服务端序号后连接进入 ESTABLISHED"
+      },
+      "output_space": {
+        "concept": "第三次 ACK 完成握手",
+        "negative": [
+          "四次挥手",
+          "SYN 重传"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "四次挥手",
+        "SYN 重传"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [],
+  "entry": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "exit": [
+    "sm1",
+    "sm2",
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

@@ -1,0 +1,142 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "参数化查询",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "SQL 语句中是否使用占位符（? 或 :name）",
+          "用户输入是否作为参数单独绑定而非拼接进语句"
+        ],
+        "notes": "占位符与参数绑定同时出现才算"
+      },
+      "output_space": {
+        "concept": "参数化查询",
+        "negative": [
+          "字符串拼接 SQL"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "字符串拼接 SQL"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "SQL 注入被阻断",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "恶意输入（如 ' OR '1'='1）是否被当作数据而非代码执行",
+          "查询结果是否未泄露越权数据"
+        ],
+        "notes": "以攻击载荷是否生效为判据"
+      },
+      "output_space": {
+        "concept": "SQL 注入被阻断",
+        "negative": [
+          "SQL 注入成功"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "SQL 注入成功"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "参数化查询 → 阻断 SQL 注入",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "占位符使用率",
+          "参数绑定是否覆盖全部用户输入",
+          "是否仍存在动态拼接片段"
+        ],
+        "notes": "任一拼接残留都会削弱阻断效果"
+      },
+      "output_space": {
+        "concept": "SQL 注入被阻断",
+        "negative": []
+      },
+      "mediators": [
+        "占位符覆盖度",
+        "参数绑定方式",
+        "动态拼接残留"
+      ],
+      "relation_type": "positive",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

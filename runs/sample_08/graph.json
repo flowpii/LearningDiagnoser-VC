@@ -1,0 +1,148 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "数据泄露",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "训练特征是否包含预测时点之后才可获得的信息",
+          "特征是否由目标标签直接或间接派生",
+          "预处理是否在划分训练/测试集之前对全量数据完成"
+        ],
+        "notes": "任一信号成立即构成泄露"
+      },
+      "output_space": {
+        "concept": "数据泄露",
+        "negative": [
+          "正常特征工程",
+          "时序合法的特征构造"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "正常特征工程",
+        "时序合法的特征构造"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "离线评估指标虚高",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "离线验证集指标显著高于线上真实表现",
+          "指标随泄露程度增强而单调抬升",
+          "换用严格时序切分后指标大幅回落"
+        ],
+        "notes": "以线上表现为参照判断是否虚高"
+      },
+      "output_space": {
+        "concept": "离线评估指标虚高",
+        "negative": [
+          "指标真实反映泛化能力",
+          "离线与线上表现一致"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "指标真实反映泛化能力",
+        "离线与线上表现一致"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "数据泄露 → 离线评估指标虚高",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "泄露特征数量",
+          "泄露特征与标签的相关强度",
+          "验证集切分方式"
+        ],
+        "notes": "三者共同决定虚高幅度"
+      },
+      "output_space": {
+        "concept": "离线评估指标虚高",
+        "negative": []
+      },
+      "mediators": [
+        "泄露特征与标签的相关强度",
+        "验证集切分方式",
+        "特征构造时点"
+      ],
+      "relation_type": "positive",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

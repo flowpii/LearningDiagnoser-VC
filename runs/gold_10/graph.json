@@ -1,0 +1,148 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "Agent 路由策略",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "是否按请求特征选择不同 Agent",
+          "是否存在多条候选执行路径",
+          "是否在运行前决定走向"
+        ],
+        "notes": "关注“先选路再执行”这一决策点"
+      },
+      "output_space": {
+        "concept": "Agent 路由策略",
+        "negative": [
+          "单 Agent 固定流程",
+          "事后重试兜底"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "单 Agent 固定流程",
+        "事后重试兜底"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "新业务场景适配度",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "路由命中率",
+          "任务完成率",
+          "人工兜底比例"
+        ],
+        "notes": "以新场景真实流量上的表现为准"
+      },
+      "output_space": {
+        "concept": "新业务场景适配度",
+        "negative": [
+          "旧场景历史准确率"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "旧场景历史准确率"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "路由策略设计 → 新场景适配度",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "路由特征维度",
+          "路由规则复杂度",
+          "冷启动样本量",
+          "兜底策略覆盖度"
+        ],
+        "notes": "四个因素可独立调节，共同影响适配度"
+      },
+      "output_space": {
+        "concept": "新业务场景适配度",
+        "negative": []
+      },
+      "mediators": [
+        "路由特征维度",
+        "路由规则复杂度",
+        "冷启动样本量",
+        "兜底策略覆盖度"
+      ],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}

@@ -1,0 +1,145 @@
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "学习率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "优化器每步参数更新的步长系数",
+          "梯度下降更新式中的乘数"
+        ],
+        "notes": "区分学习率与正则化系数、动量系数"
+      },
+      "output_space": {
+        "concept": "学习率",
+        "negative": [
+          "正则化系数",
+          "动量系数"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "正则化系数",
+        "动量系数"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "训练效果",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": [
+          "训练损失随迭代的变化曲线",
+          "验证集指标是否收敛"
+        ],
+        "notes": "以损失曲线形态与收敛性判断"
+      },
+      "output_space": {
+        "concept": "训练效果",
+        "negative": [
+          "模型容量"
+        ]
+      },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": [
+        "模型容量"
+      ],
+      "materials_required": [
+        "upper",
+        "lower",
+        "positive",
+        "negative",
+        "contrast",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "学习率 → 训练效果",
+      "model_type": "associative",
+      "input_space": {
+        "signal": [
+          "学习率取值大小",
+          "迭代步数",
+          "batch size"
+        ],
+        "notes": "学习率过小收敛慢，过大震荡或发散"
+      },
+      "output_space": {
+        "concept": "训练效果",
+        "negative": []
+      },
+      "mediators": [
+        "损失曲面曲率",
+        "batch size",
+        "迭代步数",
+        "学习率调度策略"
+      ],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": [
+        "upper",
+        "lower",
+        "factor",
+        "relation",
+        "verify"
+      ],
+      "mastery": {
+        "level": 0,
+        "evidence": []
+      }
+    }
+  ],
+  "deps": [
+    {
+      "from": "sm1",
+      "to": "sm3",
+      "kind": "required"
+    },
+    {
+      "from": "sm2",
+      "to": "sm3",
+      "kind": "required"
+    }
+  ],
+  "entry": [
+    "sm1",
+    "sm2"
+  ],
+  "exit": [
+    "sm3"
+  ],
+  "four_dim": {
+    "origin": "generated",
+    "direction": "bottom_up",
+    "agent": "architect",
+    "reuse": null
+  },
+  "status": "draft"
+}
