@@ -55,15 +55,19 @@ class AnnotationStatus:
         return "\n".join(lines)
 
 
-def annotation_status(records: list[dict[str, Any]]) -> AnnotationStatus:
-    """rejected 样本没有靶图，不参与一致性统计，也不要求第二标注。"""
+def annotation_status(records: list[dict[str, Any]], *, column: str = "labels_b") -> AnnotationStatus:
+    """rejected 样本没有靶图，不参与一致性统计，也不要求标注。
+
+    column 用于分别统计两遍标注的完成度：第一遍 labels_a、第二遍 labels_b——
+    两列都填满且合法，metrics 才能算 κ。
+    """
     status = AnnotationStatus()
     for record in records:
         case_id = str(record.get("case_id") or "?")
         if record.get("expected_class") == REJECTED:
             continue
         status.expected.append(case_id)
-        labels = record.get("labels_b")
+        labels = record.get(column)
         if not labels:
             status.missing.append(case_id)
             continue

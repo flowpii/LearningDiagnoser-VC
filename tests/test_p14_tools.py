@@ -76,3 +76,34 @@ def test_fill_labels_roundtrip(tmp_path: Path):
 
     with pytest.raises(SystemExit, match="rejected"):
         fill.main(["gold_08", "--in", str(path), "--d1", "3", "--d2", "3", "--d3", "3", "--d4", "3"])
+
+
+def test_annotation_status_counts_by_column():
+    """两遍标注分别统计：labels_a 填满而 labels_b 未动时，两列的 ready 必须各自独立。"""
+    from learningdiagnoser.eval.labels import annotation_status
+
+    records = [dict(RECORD_A), dict(RECORD_REL)]
+    a_status = annotation_status(records, column="labels_a")
+    b_status = annotation_status(records, column="labels_b")
+
+    assert a_status.ready and a_status.annotated == ["gold_01", "gold_03"]
+    assert not b_status.ready and len(b_status.missing) == 2
+
+
+def test_fill_labels_column_a_roundtrip(tmp_path: Path):
+    """抽样集第一遍：--column a 写 labels_a，labels_b 原样不动，完成度按 a 列报。"""
+    import scripts.fill_labels as fill
+
+    path = tmp_path / "sample_runs.json"
+    record = dict(RECORD_REL)
+    record["labels_a"] = None
+    record["labels_b"] = None     # 真实 sample_runs.json 里两列都存在且初始为 null
+    path.write_text(json.dumps([record], ensure_ascii=False), encoding="utf-8")
+
+    code = fill.main(["gold_03", "--in", str(path), "--column", "a",
+                      "--d1", "5", "--d2", "4", "--d3", "5", "--d4", "4"])
+    assert code == 0        # a 列全满 → ready
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved[0]["labels_a"] == {"D1": 5, "D2": 4, "D3": 5, "D4": 4}
+    assert saved[0]["labels_b"] is None     # 第二遍还没打，不得被动过

@@ -1,10 +1,12 @@
-"""把第二标注者的分数写进 eval_runs.json 的 labels_b。
+"""把标注分数写进 eval_runs / sample_runs 的 labels_a 或 labels_b。
 
-用法（每条一条命令，打分依据见 docs/annotation_worksheet.md）：
-    python scripts/fill_labels.py gold_01 --D1 5 --D2 4 --D3 n/a --D4 5
+用法（每条一条命令，打分依据见 docs/annotation_worksheet*.md）：
+    python scripts/fill_labels.py gold_01 --D1 5 --D2 4 --D3 n/a --D4 5            # 第二遍（默认 b）
+    python scripts/fill_labels.py sample_01 --column a --D1 5 --D2 4 --D3 n/a --D4 5  # 第一遍
 
 规则：分数只能是 1–5；n/a 只允许给 D3（且仅限 concept_only）；
-rejected 样本不参与标注，写它会报错。写完自动打印格式校验结论。
+rejected 样本不参与标注，写它会报错。写完自动打印该列的完成度。
+κ 需要两列都填满：抽样集第一遍 --column a，第二遍 --column b。
 """
 from __future__ import annotations
 
@@ -22,9 +24,11 @@ REJECTED = "rejected"
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="fill_labels", description="写入 labels_b 的一条标注")
+    parser = argparse.ArgumentParser(prog="fill_labels", description="写入一条标注分数")
     parser.add_argument("case_id")
     parser.add_argument("--in", dest="source", default=str(DEFAULT_PATH))
+    parser.add_argument("--column", choices=("a", "b"), default="b",
+                        help="写第一遍 labels_a 还是第二遍 labels_b（默认 b）")
     for dim in DIMENSIONS:
         parser.add_argument(f"--{dim.lower()}", dest=dim, required=True, help="1–5，D3 可 n/a")
     return parser
@@ -67,13 +71,14 @@ def main(argv: list[str]) -> int:
     if target.get("expected_class") == REJECTED:
         raise SystemExit("rejected 样本不参与第二标注，拒绝写入")
 
-    target["labels_b"] = collect_scores(args, str(target.get("expected_class")))
+    target["labels_" + args.column] = collect_scores(args, str(target.get("expected_class")))
     source.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    status = annotation_status(records)
-    print(f"已写入 {args.case_id}: {target['labels_b']}")
+    status = annotation_status(records, column="labels_" + args.column)
+    print(f"已写入 {args.case_id} → labels_{args.column}: {target['labels_' + args.column]}")
     print(status.render())
-    problems = label_problems(target["labels_b"])
+    written = target["labels_" + args.column]
+    problems = label_problems(written)
     return 1 if problems or not status.ready else 0
 
 
