@@ -1,0 +1,303 @@
+<template>
+  <div class="chat-page">
+    <div class="toolbar">
+      <el-input v-model="sessionId" placeholder="会话 ID" style="width: 260px" />
+      <el-button @click="onLoadHistory">加载历史</el-button>
+      <el-button @click="onNewSession">新会话</el-button>
+      <span class="tip">
+        SSE 事件：routing_decision → pipeline_plan → progress → result / guidance → done
+      </span>
+    </div>
+
+    <div ref="msgBox" class="messages">
+      <div v-if="!messages.length" class="empty">
+        输入一个待学知识点（如「求导法则」），系统会自动路由并走「拆靶图 → 配材料 → 语义评审」全链路。
+      </div>
+      <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
+        <div class="bubble">
+          <!-- 用户/助手纯文本 -->
+          <div v-if="m.content" class="text">{{ m.content }}</div>
+
+          <!-- 路由决策卡片 -->
+          <el-alert
+            v-if="m.routing"
+            :title="`路由：${m.routing.display || m.routing.label}（${m.routing.label}）`"
+            :description="`置信度 ${m.routing.confidence}，执行模式 ${m.routing.execution_mode}｜${m.routing.reason}`"
+            type="info"
+            :closable="false"
+            show-icon
+            class="block"
+          />
+
+          <!-- 全链路三步计划 -->
+          <el-card v-if="m.plan" class="block" shadow="never">
+            <template #header>{{ m.plan.title }}：{{ m.plan.intro }}</template>
+            <div v-for="s in m.plan.steps" :key="s.step" class="plan-step">
+              <el-tag size="small" type="warning">步骤 {{ s.step }}</el-tag>
+              <b>{{ s.label }}</b>
+              <span class="muted">{{ s.desc }}</span>
+            </div>
+          </el-card>
+
+          <!-- 阶段进度 -->
+          <div v-if="m.progress?.length" class="block">
+            <el-tag v-for="(p, pi) in m.progress" :key="pi" size="small" class="prog">
+              {{ p.label }}
+            </el-tag>
+          </div>
+
+          <!-- 最终结果 -->
+          <el-card v-if="m.result" class="block" shadow="never">
+            <template #header>
+              <span>学诊结果：{{ m.result.knowledge }}</span>
+              <el-tag
+                size="small"
+                :type="m.result.fully_valid ? 'success' : 'warning'"
+                class="valid-tag"
+              >
+                fully_valid={{ !!m.result.fully_valid }}
+              </el-tag>
+            </template>
+            <pre class="json">{{ formatResult(m.result) }}</pre>
+          </el-card>
+
+          <!-- 引导消息 -->
+          <el-alert
+            v-if="m.guidance"
+            :title="m.guidance.message"
+            :description="m.guidance.action_label ? `建议动作：${m.guidance.action_label}（${m.guidance.action_url || '本页' }）` : ''"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="block"
+          />
+
+          <!-- 错误 -->
+          <el-alert
+            v-if="m.error"
+            :title="`错误：${m.error}`"
+            type="error"
+            :closable="false"
+            show-icon
+            class="block"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <el-input
+        v-model="input"
+        type="textarea"
+        :rows="2"
+        placeholder="例如：我想学「求导法则」，请帮我拆靶图并配材料（Ctrl+Enter 发送）"
+        @keydown.ctrl.enter.prevent="onSend"
+      />
+      <el-button type="primary" :loading="sending" class="send" @click="onSend">发送</el-button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getChatHistory, streamChat } from '../../api/chat'
+import type { SseEvent } from '../../api/sse'
+
+interface ChatMsg {
+  role: 'user' | 'assistant'
+  content?: string
+  routing?: any
+  plan?: any
+  progress?: any[]
+  result?: any
+  guidance?: any
+  error?: string
+}
+
+const sessionId = ref(`s-${Date.now()}`)
+const input = ref('')
+const sending = ref(false)
+const messages = ref<ChatMsg[]>([])
+const msgBox = ref<HTMLElement | null>(null)
+
+function formatResult(r: any): string {
+  const { knowledge, target_graph_status, materials, slot_count, degraded_count, critic, fully_valid, run_id } = r
+  const lines = [
+    `knowledge: ${knowledge ?? ''}`,
+    `target_graph_status: ${target_graph_status ?? r.status ?? ''}`,
+    `materials: ${Array.isArray(materials) ? materials.length : 0} 条（slot=${slot_count ?? '-'}，degraded=${degraded_count ?? '-'}）`,
+    `critic.passed: ${critic?.passed ?? '-'}`,
+    `fully_valid: ${!!fully_valid}`,
+    `run_id: ${run_id ?? '-'}`,
+  ]
+  if (r.architect_issues?.length) {
+    lines.push(`architect_issues: ${r.architect_issues.length} 条`)
+  }
+  return lines.join('\n')
+}
+
+async function scrollBottom() {
+  await nextTick()
+  if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight
+}
+
+function onNewSession() {
+  sessionId.value = `s-${Date.now()}`
+  messages.value = []
+}
+
+async function onLoadHistory() {
+  try {
+    const data = await getChatHistory(sessionId.value)
+    const list: ChatMsg[] = (data.messages || []).map((it: any) => ({
+      role: it.role === 'user' ? 'user' : 'assistant',
+      content: it.content,
+    }))
+    messages.value = list
+    ElMessage.success(`已加载历史 ${list.length} 条（轮数 ${data.turn_count ?? 0}）`)
+    await scrollBottom()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '加载历史失败')
+  }
+}
+
+async function onSend() {
+  const text = input.value.trim()
+  if (!text || sending.value) return
+  input.value = ''
+  messages.value.push({ role: 'user', content: text })
+  const assistant: ChatMsg = { role: 'assistant', progress: [] }
+  messages.value.push(assistant)
+  const current = messages.value[messages.value.length - 1]
+  sending.value = true
+  await scrollBottom()
+  try {
+    await streamChat(sessionId.value, text, (ev: SseEvent) => {
+      switch (ev.type) {
+        case 'routing_decision':
+          current.routing = ev
+          break
+        case 'pipeline_plan':
+          current.plan = ev
+          break
+        case 'progress':
+          current.progress!.push(ev)
+          break
+        case 'result':
+          current.result = ev.result
+          break
+        case 'guidance':
+          current.guidance = ev
+          break
+        case 'token':
+          current.content = (current.content || '') + (ev.content || '')
+          break
+        case 'error':
+          current.error = ev.message || '未知错误'
+          break
+        case 'history':
+          current.content = `（已载入会话记忆：${ev.turn_count ?? 0} 轮）\n`
+          break
+        case 'done':
+        default:
+          break
+      }
+      scrollBottom()
+    })
+  } catch (e: any) {
+    current.error = e?.message || '请求失败'
+  } finally {
+    sending.value = false
+    await scrollBottom()
+  }
+}
+</script>
+
+<style scoped>
+.chat-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 120px);
+}
+.toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.tip {
+  color: #909399;
+  font-size: 12px;
+}
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  padding: 12px;
+  background: #fafafa;
+}
+.empty {
+  color: #909399;
+  text-align: center;
+  margin-top: 48px;
+  font-size: 13px;
+}
+.msg {
+  display: flex;
+  margin-bottom: 12px;
+}
+.msg.user {
+  justify-content: flex-end;
+}
+.bubble {
+  max-width: 82%;
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.msg.user .bubble {
+  background: #409eff;
+  color: #fff;
+}
+.text {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.block {
+  margin-top: 8px;
+}
+.plan-step {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.muted {
+  color: #909399;
+}
+.prog {
+  margin: 4px 6px 0 0;
+}
+.valid-tag {
+  margin-left: 10px;
+}
+.json {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: #303133;
+}
+.composer {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.send {
+  align-self: flex-end;
+  height: 54px;
+}
+</style>

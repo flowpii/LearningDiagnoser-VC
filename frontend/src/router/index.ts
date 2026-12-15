@@ -12,6 +12,9 @@ const router = createRouter({
       redirect: '/dashboard',
       children: [
         { path: 'dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+        { path: 'chat', name: 'chat', component: () => import('../views/chat/UnifiedChatView.vue') },
+        { path: 'pipeline', name: 'pipeline', component: () => import('../views/pipeline/PipelineView.vue') },
+        { path: 'learning', name: 'learning', component: () => import('../views/learning/LearningView.vue') },
       ],
     },
   ],

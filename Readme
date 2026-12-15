@@ -704,6 +704,16 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：`npm run build` 成功（1681 modules，dist 产物生成）；学诊前端骨架就绪，登录/守卫/布局/Dashboard 三入口可用（测试账号 seed：learner/Learner@123456）。
 
+## 节点 F7 · 前端学诊页面（统一对话 SSE / 全链路 / 学习会话）
+
+**节点目标**：把学诊四大功能落成可操作页面：① AI 学诊助手（统一入口 SSE）② 全链路（Pipeline）③ 学习会话（Intake→诊断→Coach 五阶段→验证→复诊），并补齐 F6 预留的 `/chat`、`/pipeline`、`/learning` 路由。
+
+**实现思路**：新增 SSE 直连工具 `api/sse.ts`（fetch + ReadableStream 逐行解析 `data:{...}`，带 Bearer token，直连 `VITE_API_BASE_URL` 绕过 vite 代理缓冲）；`api/chat.ts` 封装 `/chat/stream` 与 `/chat/history/{id}`；`api/pipeline.ts` 封装 `/pipeline/run` 与 `/pipeline/runs`；`api/learning.ts` 封装 `/learning/{intake,diagnose,verify,replan}` 与 `/coach/session`、`/coach/session/stream`。UnifiedChatView 按事件类型渲染：routing_decision（路由卡片）/pipeline_plan（三步计划）/progress（阶段标签）/result（结果摘要卡）/guidance（引导）/token（流式文本）/error/history/done；LearningView 用五段卡片串起整条学习闭环，Coach 阶段用 SSE 收齐后本地游标「上一步/下一步」浏览。
+
+**具体动作**：新建 `frontend/src/api/{sse,chat,pipeline,learning}.ts`、`views/chat/UnifiedChatView.vue`、`views/pipeline/PipelineView.vue`、`views/learning/LearningView.vue`；`router/index.ts` 补三条子路由；执行 `npm run build`。
+
+**成果**：`npm run build` 成功（1694 modules，新增 3 个异步页面 chunk 与 sse 公共 chunk）；前端三个学诊页面与全部后端接口对接完成。
+
 
 
 
