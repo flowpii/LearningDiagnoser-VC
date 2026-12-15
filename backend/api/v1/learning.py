@@ -400,12 +400,16 @@ class SessionStepRequest(BaseModel):
 
 
 def _session_payload(session: dict[str, Any], *, resumed: bool | None = None) -> dict[str, Any]:
+    stage_card = current_coach_stage(session)
+    submodel_id = session.get("current_submodel_id") or (
+        stage_card.get("submodel_id") if isinstance(stage_card, dict) else None
+    )
     payload: dict[str, Any] = {
         "session": session,
-        "current_stage": current_coach_stage(session),
+        "current_stage": stage_card,
         "stage": session.get("stage"),
         "stage_label": STAGE_LABELS.get(str(session.get("stage") or ""), ""),
-        "current_submodel_id": session.get("current_submodel_id"),
+        "current_submodel_id": submodel_id,
         "round": session.get("round", 1),
     }
     if resumed is not None:

@@ -870,3 +870,16 @@ ecord_verification_mastery 只为已判分（score 非空）的子模型写回 m
 **具体动作**：新建 ackend/db/learning_store.py；ackend/db/migrations.py、scripts/init_db.sql 加两张表与索引/触发器；ackend/api/v1/learning.py 新增 GET /knowledge-structure、POST /knowledge-structure/sync、PUT /knowledge-structure/formulation，/verify 判分后写回 mastery；ackend/api/v1/pipeline.py、ackend/api/v1/unified_chat.py 接入同步；新增 	ests/test_h3_knowledge_structure.py 16 条（初稿生成/关联模型、逐子模型 upsert 保留学习者表述、非法用户忽略、未判分跳过、分数截断、表述分层保存、档案分组、API 读/同步/表述/422/verify 写回）。
 
 **成果**：pytest tests/test_h3_knowledge_structure.py tests/test_api.py -q 19 passed；全链路与统一对话产物自动进入学习者知识结构库。
+
+## 节点 H4 · 五步循环服务端编排（以子模型为单位 + 断点续学）
+
+**节点目标**：按第 34 章「五步循环以模型为单位、第二次起从评估学况开始」，把循环编排放到服务端状态机里：复诊（rematerialize）后回到「评估学况」诊断步而非描述知识第一屏；只有涉及知识拆分（Replanner 判 rebuild_graph）才回到「描述知识」；学习会话落库支持断点续学（子模型 + Coach 阶段游标 + 轮次 + failure_history）。
+
+**实现思路**：新增纯逻辑状态机 ackend/core/learning_loop.py（
+ew_session_state / 
+ormalize_state / execute_step / current_coach_stage），阶段序列 describe → evaluate → materials → inherit → verify → replan → done，Agent 函数全部可注入便于测试；inherit 阶段首次调 Coach 生成阶段化计划，dvance=True 按游标推进一个 Coach 阶段（current_submodel_id/phase 标注当前子模型）直到 erify；verify 不带答案只出题（pending 期间复用已有题不重复调 LLM），带答案判分后进 
+eplan；replan 把 dominant_failure 追加进 ailure_history、把每轮 验证报告→失败类型→改方 追加进 	imeline，并按 action/next_step 决定回 evaluate / describe / verify / done。ackend/api/v1/learning.py 新增 POST /sessions/start（已有会话直接恢复 resumed=true，新会话有 graph 从 evaluate 开始、否则从 describe 开始；graph 写入知识结构库）、GET /sessions、GET /sessions/{id}、POST /sessions/{id}/step（执行一步并落库；describe 同步知识结构、verify_graded 写回 mastery 并带轮次）；恢复会话时 current_submodel_id 可从当前 Coach 阶段卡片推导。
+
+**具体动作**：新建 ackend/core/learning_loop.py；修改 ackend/api/v1/learning.py；新增 	ests/test_h4_learning_loop.py 27 条（状态构造/清洗/起始阶段、describe 成功与失败、evaluate 传画像与验证反馈、materials 双 Agent、inherit 按游标推进与空计划、verify 出题→pending 复用→判分、replan 三种回环与回到评估学况、缺图回退描述知识、done 幂等、会话 start 清洗/恢复/同步、GET 404 与恢复、step 落库与同步/写 mastery、列表、空白 knowledge 422）。
+
+**成果**：pytest tests/test_h4_learning_loop.py -q 27 passed；全量 pytest -q 253 passed。

@@ -262,6 +262,7 @@ async def execute_step(
             _set_stage(state, "describe")
             return {"session": state, "event": {"type": "inherit", "stage": "describe", "error": "缺少靶图，回到描述知识"}}
         plan = state.get("coach_plan")
+        plan_created = not plan
         if plan and advance:
             stages = plan.get("stages") or []
             idx = int(state.get("cursor") or 0) + 1
@@ -304,7 +305,7 @@ async def execute_step(
         _sync_cursor_fields(state, stages)
         state["updated_at"] = _now()
         event.update(
-            {"type": "inherit_current" if advance is False and plan else "inherit_start",
+            {"type": "inherit_start" if plan_created else "inherit_current",
              "stage": "inherit", "current_stage": current_coach_stage(state),
              "cursor": idx, "total_steps": len(stages)}
         )
