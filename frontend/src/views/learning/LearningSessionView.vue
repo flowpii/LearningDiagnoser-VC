@@ -118,13 +118,6 @@
                 问题 {{ (event.issues || []).length }} 条
               </p>
               <div v-if="session.graph" class="graph-summary">
-                <el-button
-                  link
-                  type="primary"
-                  @click="$router.push(`/graph?knowledge=${encodeURIComponent(session.knowledge)}`)"
-                >
-                  打开靶图工作台（编辑学习者表述 / 双视图）
-                </el-button>
                 <span class="muted">
                   子模型：{{ (session.graph.submodels || []).map((x: any) => `${x.id} ${x.name || ''}`).join('；') }}
                 </span>

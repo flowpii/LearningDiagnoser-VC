@@ -2,38 +2,56 @@
   <div>
     <h2>我的诊断</h2>
     <p class="desc">
-      医生看诊式主线：先看当前学习会话（断点续学），下一步动作从靶图与循环阶段发起；
-      调试入口收进侧栏「教师 / 调试」。
+      单一入口：有进行中的学习会话则直接列出会话继续（断点续学，恢复子模型 + 阶段游标）；没有会话则从新建引导开始。
     </p>
 
     <el-card class="primary" shadow="hover">
       <template #header>
         <div class="card-head">
-          <span>当前诊断</span>
-          <el-tag v-if="activeSession" size="small" type="warning">
-            第 {{ activeSession.round || 1 }} 轮 · {{ stageLabel(activeSession.stage) }}
+          <span>{{ ongoingSessions.length ? '进行中的学习会话' : '开始新的诊断' }}</span>
+          <el-tag v-if="ongoingSessions.length" size="small" type="warning">
+            {{ ongoingSessions.length }} 个进行中
           </el-tag>
         </div>
       </template>
-      <template v-if="activeSession">
-        <div class="current">
-          <div>
-            <div class="knowledge">{{ activeSession.knowledge }}</div>
+
+      <!-- 有进行中会话：列会话（GET /sessions） -->
+      <template v-if="ongoingSessions.length">
+        <div
+          v-for="s in ongoingSessions"
+          :key="s.session_id"
+          class="session-item"
+          @click="resume(s.session_id)"
+        >
+          <div class="session-main">
+            <div class="knowledge">{{ s.knowledge }}</div>
             <div class="muted">
-              断点：{{ stageLabel(activeSession.stage) }}
-              <template v-if="activeSession.current_submodel_id"> · 子模型 {{ activeSession.current_submodel_id }}</template>
-              <template v-if="activeSession.phase"> · 阶段 {{ activeSession.phase }}</template>
+              断点：{{ stageLabel(s.stage) }} · 第 {{ s.round || 1 }} 轮
+              <template v-if="s.updated_at"> · {{ formatTime(s.updated_at) }}</template>
             </div>
           </div>
-          <el-button type="primary" @click="$router.push(`/learning?session=${activeSession.session_id}`)">继续学习</el-button>
+          <el-button type="primary" size="small" @click.stop="resume(s.session_id)">继续学习</el-button>
         </div>
-        <div class="row">
-          <el-button @click="$router.push(`/graph?knowledge=${encodeURIComponent(activeSession.knowledge)}`)">
-            打开靶图工作台
-          </el-button>
-          <el-button @click="$router.push('/knowledge')">知识结构档案</el-button>
-        </div>
+
+        <el-collapse class="new-collapse">
+          <el-collapse-item title="开始新的诊断" name="new">
+            <div class="start-row">
+              <el-input
+                v-model="knowledge"
+                placeholder="如：求导法则"
+                style="width: 280px"
+                @keydown.enter="onStart"
+              />
+              <el-button type="primary" :loading="starting" :disabled="!knowledge.trim()" @click="onStart">
+                开始诊断
+              </el-button>
+            </div>
+            <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
+          </el-collapse-item>
+        </el-collapse>
       </template>
+
+      <!-- 无进行中会话：新建引导 -->
       <template v-else>
         <p class="muted">
           还没有进行中的学习会话。输入一个待学知识点，开始第一次诊断
@@ -53,24 +71,6 @@
         <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
       </template>
     </el-card>
-
-    <el-row :gutter="16" class="blocks">
-      <el-col :span="12">
-        <el-card shadow="never" class="entry" @click="$router.push('/knowledge')">
-          <h3>知识结构档案</h3>
-          <p v-if="structureCount">
-            已记录 {{ structureCount }} 个知识点 · {{ submodelCount }} 个子模型；mastery 由验证结果写回。
-          </p>
-          <p v-else>尚未记录知识结构。完成全链路或学习会话后会自动写入。</p>
-        </el-card>
-      </el-col>
-      <el-col :span="12">
-        <el-card shadow="never" class="entry" @click="$router.push('/graph')">
-          <h3>靶图工作台</h3>
-          <p>图形 / 渐构段落双视图；系统初稿与学习者表述分层；mastery 标记与当前循环状态。</p>
-        </el-card>
-      </el-col>
-    </el-row>
   </div>
 </template>
 
@@ -78,19 +78,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getKnowledgeStructure, getSession, listSessions, startSession } from '../api/learning'
+import { listSessions, startSession } from '../api/learning'
 
 const router = useRouter()
 const knowledge = ref('')
 const starting = ref(false)
 const sessions = ref<any[]>([])
-const activeSession = ref<any>(null)
-const groups = ref<any[]>([])
 
-const structureCount = computed(() => groups.value.length)
-const submodelCount = computed(() =>
-  groups.value.reduce((acc, g) => acc + ((g.submodels || []).length || 0), 0),
-)
+// 进行中 = 阶段尚未到 done
+const ongoingSessions = computed(() => sessions.value.filter((s) => s.stage !== 'done'))
 
 const STAGE_LABELS: Record<string, string> = {
   describe: '描述知识',
@@ -106,26 +102,23 @@ function stageLabel(stage?: string) {
   return STAGE_LABELS[stage || ''] || stage || '-'
 }
 
-async function loadData() {
+function formatTime(t?: string) {
+  if (!t) return ''
+  return String(t).replace('T', ' ').slice(0, 16)
+}
+
+async function loadSessions() {
   try {
-    const [sessionData, structureData] = await Promise.all([listSessions(20), getKnowledgeStructure()])
-    sessions.value = sessionData.items || []
-    groups.value = structureData.items || []
-  } catch {
-    // 首页数据加载失败不阻断开始诊断
+    const data = await listSessions(50)
+    sessions.value = data.items || []
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '加载学习会话失败')
   }
-  const stored = localStorage.getItem('ld_active_session')
-  const target = sessions.value.find((s) => s.session_id === stored) || sessions.value[0] || null
-  if (!target) {
-    activeSession.value = null
-    return
-  }
-  try {
-    const res = await getSession(target.session_id)
-    activeSession.value = res.session || target
-  } catch {
-    activeSession.value = target
-  }
+}
+
+function resume(sessionId: string) {
+  localStorage.setItem('ld_active_session', sessionId)
+  router.push(`/learning?session=${sessionId}`)
 }
 
 async function onStart() {
@@ -145,7 +138,7 @@ async function onStart() {
   }
 }
 
-onMounted(loadData)
+onMounted(loadSessions)
 </script>
 
 <style scoped>
@@ -162,15 +155,23 @@ onMounted(loadData)
   justify-content: space-between;
   align-items: center;
 }
-.current {
+.session-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.session-item:hover {
+  border-color: #409eff;
 }
 .knowledge {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   margin-bottom: 4px;
 }
@@ -181,7 +182,6 @@ onMounted(loadData)
 .small {
   margin-top: 8px;
 }
-.row,
 .start-row {
   display: flex;
   gap: 10px;
@@ -189,19 +189,7 @@ onMounted(loadData)
   margin-top: 12px;
   flex-wrap: wrap;
 }
-.blocks {
-  margin-top: 4px;
-}
-.entry {
-  cursor: pointer;
-  min-height: 112px;
-}
-.entry h3 {
-  margin: 0 0 8px;
-}
-.entry p {
-  color: #909399;
-  font-size: 13px;
-  line-height: 1.6;
+.new-collapse {
+  margin-top: 12px;
 }
 </style>

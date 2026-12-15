@@ -25,9 +25,6 @@
             <span v-if="g.updated_at" class="muted tag">更新于 {{ formatTime(g.updated_at) }}</span>
           </div>
           <div class="group-actions">
-            <el-button size="small" @click="$router.push(`/graph?knowledge=${encodeURIComponent(g.knowledge)}`)">
-              打开靶图工作台
-            </el-button>
             <el-button
               size="small"
               type="primary"

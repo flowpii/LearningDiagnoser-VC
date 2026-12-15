@@ -4,12 +4,11 @@
       <div class="brand">学诊 LearningDiagnoser</div>
       <el-menu :default-active="$route.path" router>
         <el-menu-item index="/dashboard">我的诊断</el-menu-item>
-        <el-menu-item index="/graph">靶图工作台</el-menu-item>
         <el-menu-item index="/learning">学习会话</el-menu-item>
         <el-menu-item index="/knowledge">知识结构档案</el-menu-item>
-        <el-menu-item-group title="教师 / 调试">
-          <el-menu-item index="/chat">AI 学诊助手</el-menu-item>
-          <el-menu-item index="/pipeline">全链路调试</el-menu-item>
+        <el-menu-item index="/chat">统一对话</el-menu-item>
+        <el-menu-item-group v-if="canDebug" title="教师 / 调试">
+          <el-menu-item index="/pipeline">调试视图</el-menu-item>
         </el-menu-item-group>
       </el-menu>
     </el-aside>
@@ -29,11 +28,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const canDebug = computed(() => ['teacher', 'admin'].includes(auth.role))
 
 function onLogout() {
   auth.logout()
