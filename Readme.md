@@ -883,3 +883,43 @@ eplan；replan 把 dominant_failure 追加进 ailure_history、把每轮 验证
 **具体动作**：新建 ackend/core/learning_loop.py；修改 ackend/api/v1/learning.py；新增 	ests/test_h4_learning_loop.py 27 条（状态构造/清洗/起始阶段、describe 成功与失败、evaluate 传画像与验证反馈、materials 双 Agent、inherit 按游标推进与空计划、verify 出题→pending 复用→判分、replan 三种回环与回到评估学况、缺图回退描述知识、done 幂等、会话 start 清洗/恢复/同步、GET 404 与恢复、step 落库与同步/写 mastery、列表、空白 knowledge 422）。
 
 **成果**：pytest tests/test_h4_learning_loop.py -q 27 passed；全量 pytest -q 253 passed。
+
+## 节点 H5 · 前端 7 功能与医生看诊式交互重设计（含教师调试视图 SSE）
+
+**节点目标**：按审核意见「前端 7 功能」与「医生看诊隐喻」重设计：① 统一对话入口（已有，补 Markdown 渲染）；② 靶图工作台（双视图 + 学习者三表述编辑 + mastery 标记，新增核心）；③ 按子模型推进的学习会话（改造）；④ 材料按模型分组浏览、渐构段落色标；⑤ 验证-复诊环（答题 + 泛化报告 + failure_history/timeline 跨轮累积）；⑥ 知识结构档案页（新增）；⑦ PipelineView 降级为教师/调试视图，补取消与进度流。交互原则：单一主线（登录后默认「我的诊断」，调试入口收进「教师 / 调试」）、状态驱动标注在靶图上、Coach 逐段推进、循环时间线、断点续学。
+
+**实现思路**：新增 `utils/jianggou.ts` 渐构段落解析器（`#d` 蓝上层规述 / `#e` 红下层例述 / `#t` 黄迁移 / `#v` 紫验证 / `#c` 灰自定义（后接两个汉字交代类型）），含材料类型映射、材料→段落、靶图（系统初稿/学习者表述）→段落；`utils/markdown.ts` 轻量转义后行内 Markdown；`components/JianggouParagraph.vue` / `JianggouList.vue` 色标呈现。新增 `/graph` 靶图工作台（选择知识点或重算初稿、图形/段落双视图、系统初稿 vs 学习者表述分层编辑保存、mastery 进度、当前循环状态与复诊建议标注）、`/knowledge` 知识结构档案（mastery、两层表述、验证历史时间线）。学习会话改为服务端状态机驱动（会话列表断点续学、阶段条、按当前步执行、Coach 当前阶段逐段推进 + 已完成阶段折叠、验证出题/作答/报告、材料按子模型分组以渐构段落呈现、循环时间线）；`DashboardView` 改为「我的诊断」单一主线（当前会话 + 开始诊断 + 知识结构/靶图入口）；侧栏菜单分组「教师 / 调试」。教师端全链路调试新增后端 `POST /api/v1/pipeline/stream`（与 `/run` 同链路 SSE：progress → result → done，断开/取消静默停止，落库并同步知识结构），前端 `streamPipeline` + AbortController 取消；AI 助手回复改为轻量 Markdown 渲染（修复加粗不渲染），并补 favicon 去除 404。
+
+**具体动作**：新增 `frontend/src/utils/{jianggou,markdown}.ts`、`components/{JianggouParagraph,JianggouList}.vue`、`views/graph/TargetGraphWorkbench.vue`、`views/knowledge/KnowledgeStructureView.vue`、`views/learning/LearningSessionView.vue`、`views/pipeline/PipelineDebugView.vue`；修改 `views/DashboardView.vue`、`views/chat/UnifiedChatView.vue`、`components/layout/AppLayout.vue`、`router/index.ts`、`api/{learning,pipeline}.ts`、`index.html`；后端修改 `backend/api/v1/pipeline.py`（`/stream`）与 `backend/api/v1/learning.py`（知识结构档案返回 source_graph，`_session_payload` 从当前 Coach 阶段推导子模型）；新增 `tests/test_h5_pipeline_stream.py` 3 条（进度→结果→完成与落库同步、异常出 error 事件、空 knowledge 422）。注：旧 `views/learning/LearningView.vue`、`views/pipeline/PipelineView.vue` 在编辑时 IDE 工作区保存返回错误，按约束未强行覆盖；路由已指向新视图，旧文件待 IDE 恢复后清理。
+
+**成果**：`npm run build` 成功（新视图与工具全部打包）；`pytest tests/test_h5_pipeline_stream.py -q` 3 passed；全量 `pytest -q` 256 passed。
+
+#d 阶段 H 台账（按审核 6 项调整 + 前端 7 功能 + 交互重设计）
+
+| 审核项 | 落点节点 | 状态 | 关键产物 |
+| :-- | :-- | :-- | :-- |
+| ④ 知识 vs 信息前置判断 | H1 | 完成 | 路由 prompt + `info` label → 记忆流程引导 |
+| ⑤ 验证材料产生时机错位 | H2 | 完成 | MaterialSmith verify 携带验证要素；Examiner 优先承接 |
+| ③ 知识结构库缺失 | H3 | 完成 | `learner_knowledge` 持久层 + mastery 写回 + 两层表述 + 档案接口 |
+| ② 循环单位是模型 | H4 | 完成 | `learning_loop.py` 状态机 + 会话接口；复诊回评估学况；断点续学 |
+| ① 靶图三表述主体 | H5 | 完成 | 靶图工作台：系统初稿/学习者表述分层编辑 + mastery 标记 |
+| ⑥ 渐构段落未落地 | H5 | 完成 | 渐构段落解析器 + 色标组件 + 靶图双视图 + 材料分组色标 |
+| 前端 7 功能 + 交互重设计 | H5 | 完成 | 我的诊断单一主线 / 靶图工作台 / 学习会话 / 知识结构 / 教师调试视图 |
+| 设计方案同步 | H6 | 完成 | 根 `AI学诊助手设计方案.md` 更新 H 整改落点与已知边界 |
+
+#e 复跑命令
+
+```powershell
+& "C:\ProgramData\Anaconda3\envs\edu_agent\python.exe" -m pytest -q
+cd frontend; npm run build
+# 联调（需先起后端 :8000 与前端 :3000）
+& "C:\ProgramData\Anaconda3\envs\edu_agent\python.exe" scripts\verify_frontend.py
+```
+
+#f H 阶段已知缺口
+
+1. 旧 `frontend/src/views/learning/LearningView.vue`、`frontend/src/views/pipeline/PipelineView.vue` 因编辑期 IDE 保存错误未删除（路由已切到新视图，不影响构建）；待 IDE 状态恢复后可删除。
+2. 学习会话按步调用单阶段 Agent（LLM 实时耗时），未做后台任务队列与失败重试；Coach 逐段推进依赖 `advance` 调用，非推送式流。
+3. 知识结构 `source_graph` 只存最近一次靶图，无版本历史；学习者表述更新不会自动触发旧靶图失效或重新拆解。
+4. 知识/信息判别依赖 LLM 路由 label；规则层未做硬判；Markdown 仅支持行内加粗/斜体/代码。
+5. 前端仍无 `vue-tsc` 模板类型门禁与 Playwright E2E；真实 DeepSeek 端到端需人工复核。

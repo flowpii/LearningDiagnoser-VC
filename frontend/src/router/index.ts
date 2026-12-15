@@ -12,9 +12,11 @@ const router = createRouter({
       redirect: '/dashboard',
       children: [
         { path: 'dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+        { path: 'graph', name: 'graph', component: () => import('../views/graph/TargetGraphWorkbench.vue') },
+        { path: 'knowledge', name: 'knowledge', component: () => import('../views/knowledge/KnowledgeStructureView.vue') },
         { path: 'chat', name: 'chat', component: () => import('../views/chat/UnifiedChatView.vue') },
-        { path: 'pipeline', name: 'pipeline', component: () => import('../views/pipeline/PipelineView.vue') },
-        { path: 'learning', name: 'learning', component: () => import('../views/learning/LearningView.vue') },
+        { path: 'pipeline', name: 'pipeline', component: () => import('../views/pipeline/PipelineDebugView.vue') },
+        { path: 'learning', name: 'learning', component: () => import('../views/learning/LearningSessionView.vue') },
       ],
     },
   ],

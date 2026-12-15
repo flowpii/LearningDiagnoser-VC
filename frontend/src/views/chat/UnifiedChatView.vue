@@ -15,8 +15,8 @@
       </div>
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
         <div class="bubble">
-          <!-- 用户/助手纯文本 -->
-          <div v-if="m.content" class="text">{{ m.content }}</div>
+          <!-- 用户/助手纯文本（轻量 Markdown：先转义 HTML，再支持 **加粗** / `代码`） -->
+          <div v-if="m.content" class="text md" v-html="renderMarkdown(m.content)"></div>
 
           <!-- 路由决策卡片 -->
           <el-alert
@@ -103,6 +103,7 @@ import { nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getChatHistory, streamChat } from '../../api/chat'
 import type { SseEvent } from '../../api/sse'
+import { renderMarkdown } from '../../utils/markdown'
 
 interface ChatMsg {
   role: 'user' | 'assistant'
@@ -265,6 +266,15 @@ async function onSend() {
 .text {
   white-space: pre-wrap;
   line-height: 1.6;
+}
+.text :deep(strong) {
+  font-weight: 700;
+}
+.text :deep(code) {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: 'Consolas', 'Menlo', monospace;
 }
 .block {
   margin-top: 8px;

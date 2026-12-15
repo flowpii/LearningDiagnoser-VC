@@ -276,9 +276,12 @@ def _group_knowledge_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "knowledge": k,
                 "knowledge_kind": row.get("knowledge_kind"),
                 "submodels": [],
+                "source_graph": row.get("source_graph"),
                 "updated_at": row.get("updated_at"),
             },
         )
+        if not g.get("source_graph") and row.get("source_graph"):
+            g["source_graph"] = row["source_graph"]
         g["submodels"].append(
             {
                 key: row.get(key)

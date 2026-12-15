@@ -68,3 +68,71 @@ export async function replan(verification: any, diagnosis?: any, failureHistory?
   })
   return resp.data
 }
+
+// ── H3 知识结构库（跨会话持久层）────────────────────────────
+export async function getKnowledgeStructure(knowledge?: string) {
+  const resp = await client.get('/learning/knowledge-structure', {
+    params: knowledge ? { knowledge } : {},
+  })
+  return resp.data
+}
+
+export async function syncKnowledgeStructure(payload: {
+  graph: any
+  knowledge?: string
+  knowledge_kind?: string
+  verification?: any
+}) {
+  const resp = await client.post('/learning/knowledge-structure/sync', payload)
+  return resp.data
+}
+
+export async function saveFormulation(payload: {
+  knowledge: string
+  submodel_id: string
+  input_intro?: string
+  output_intro?: string
+  mapping_rule?: string
+  submodel_name?: string
+  model_type?: string
+}) {
+  const resp = await client.put('/learning/knowledge-structure/formulation', payload)
+  return resp.data
+}
+
+// ── H4 学习会话与五步循环编排（断点续学）────────────────────
+export interface SessionStartPayload {
+  session_id?: string | null
+  knowledge: string
+  graph?: any
+  materials?: any[]
+  profile?: any
+  knowledge_kind?: string
+  stage?: string | null
+}
+
+export async function startSession(payload: SessionStartPayload) {
+  const resp = await client.post('/learning/sessions/start', payload)
+  return resp.data
+}
+
+export async function listSessions(limit = 20) {
+  const resp = await client.get('/learning/sessions', { params: { limit } })
+  return resp.data
+}
+
+export async function getSession(sessionId: string) {
+  const resp = await client.get(`/learning/sessions/${encodeURIComponent(sessionId)}`)
+  return resp.data
+}
+
+export async function stepSession(
+  sessionId: string,
+  payload: { answers?: Record<string, string> | null; advance?: boolean } = {},
+) {
+  const resp = await client.post(
+    `/learning/sessions/${encodeURIComponent(sessionId)}/step`,
+    { answers: payload.answers ?? null, advance: payload.advance ?? false },
+  )
+  return resp.data
+}

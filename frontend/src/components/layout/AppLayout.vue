@@ -3,10 +3,14 @@
     <el-aside width="220px" class="aside">
       <div class="brand">学诊 LearningDiagnoser</div>
       <el-menu :default-active="$route.path" router>
-        <el-menu-item index="/dashboard">首页</el-menu-item>
-        <el-menu-item index="/chat">AI 学诊助手</el-menu-item>
-        <el-menu-item index="/pipeline">全链路</el-menu-item>
+        <el-menu-item index="/dashboard">我的诊断</el-menu-item>
+        <el-menu-item index="/graph">靶图工作台</el-menu-item>
         <el-menu-item index="/learning">学习会话</el-menu-item>
+        <el-menu-item index="/knowledge">知识结构档案</el-menu-item>
+        <el-menu-item-group title="教师 / 调试">
+          <el-menu-item index="/chat">AI 学诊助手</el-menu-item>
+          <el-menu-item index="/pipeline">全链路调试</el-menu-item>
+        </el-menu-item-group>
       </el-menu>
     </el-aside>
     <el-container>
