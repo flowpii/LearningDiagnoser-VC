@@ -1,0 +1,248 @@
+基于Vibe-Coding的学习项目：学诊 LearningDiagnoser
+
+Readme表达结构：
+续写项目Readme。
+原则：按照PREP的表达结构。
+1-描述当前项目骨架。
+2-M0现阶段介绍项目实现过程，节点式描述。PREP结构介绍学诊系统现小阶段节点目标，项目代码实现思路，具体动作（创建哪些文件，测试等动作），总结目标和成果。
+3-M1阶段开头描述（类比M0循环描述
+
+# 学诊 LearningDiagnoser
+
+#d 系统·定义
+
+学诊 LearningDiagnoser 是把《学习观》第 34 章「诊断 → 评估学况 → 制定材料 → 组织材料 → 验证反馈 → 再诊断」落成多智能体流水线的系统：输入一个待学知识与学习者画像，输出渐构靶图、配套学习材料、分阶段学习会话与泛化验证报告，并依据验证反馈自动改方。
+
+三条硬约束（来自原书，不可协商）：
+
+1. 学习成果以「能否泛化未见情况」判定，不以「能否重现讲解」判定（第 21、31 章）；
+
+2. 任何待学知识拆成三件套：输入概念的判别模型、输出概念的判别模型、输入到输出的联结模型（第 34 章）；
+
+3. 材料按固定类型枚举：上料、下料、正例、负例、对比例组、因素材料、关系材料、性质材料、验证材料（第 32–33 章）。
+
+系统的自我定位不是「给方法清单」，而是「学习诊断师」：先判断学习者当前缺哪类材料，再给材料，再靠验证反馈纠正判断。
+
+---
+
+# 项目骨架（当前）
+
+#d 骨架总述
+
+**观点**：当前骨架是「core 打地基 → schema 定契约 → validators 立规则 → agents 干活 → eval 量结果 → cli 给出口」的六层单向依赖结构，全部源码收在 src/learningdiagnoser 包里，tests、scripts、runs 各司其职。
+
+**理由**：依赖方向单向（agents → validators → schema → core；eval → schema；cli 可依赖全部），每层只能向下求助、不能向上指挥——这是多智能体系统不腐烂的最低保障。validators 全是纯函数（不读文件、不联网、不调 LLM、无全局状态），规则可以离线复算、单独测试；LLM 客户端分 Fake（离线测试）与 Live（真实调用）两个实现，测试永远不联网。
+
+**例证**：
+
+```
+src/learningdiagnoser/
+├── core/         config·env·exceptions·live·llm·logging·retry —— 设置 / 异常 / LLM 客户端（Fake+Live）/ 退避重试
+├── schema/       issue·material —— Issue 与 Material 的唯一数据契约
+├── validators/   target_graph_rules（R0–R7）·material_rules（M1–M8）—— 靶图与材料的纯函数规则闸
+├── agents/       architect（拆靶图）·material_smith（产材料）·critic（语义评审 C1–C6）
+├── eval/         metrics（合法率/一致率/κ）·labels（标注校验）·backfill（实测回填）
+└── cli.py        check 子命令；全仓库唯一 __main__
+tests/            17 个测试文件 + fixtures/gold 10 条金标 + 评测集与抽样集 JSON
+scripts/          12 个脚本：真跑落盘、回填评测、标注工具、冒烟诊断
+runs/             真实运行落盘：每案例 graph / materials / critic 三件套
+```
+
+**落点**：每一层职责一句话说清、每个验收命令可复现——这条骨架是 M0 打出来的施工地面，后续阶段只在其上施工，边界由 tests/test_architecture.py 用 ast 扫描把守。
+
+---
+
+# M0 阶段：地基层、规则闸与评测闭环
+
+#d 阶段总述
+
+**观点**：M0 交付 Architect + MaterialSmith（单 Agent 直达），验收门槛：靶图三件套结构合法率 ≥ 95%。M0 不接数据库只落 JSON、不接真实模型只跑 FakeLlm——先把「什么是合法靶图」定义成可执行判据，再谈真跑。
+
+**理由**：方法论闸门（R0–R7 / M1–M8）必须先于模型存在：模型会幻觉，规则不会；离线批处理先把规则闸立稳，后面接真实模型时才有对错可判。
+
+**E（例证）**：施工按指令卡推进（P0 为每次新会话必贴的上下文卡，P1–P7 为施工节点），每张卡走 PREP 四步：节点目标 → 实现思路 → 具体动作 → 成果；硬规矩：任何「完成」必须由命令输出证明，禁止只写「已完成」。
+
+**落点**：以下按节点复述 M0 全程；人工标注数据闭环（κ 与一致率）发卡顺延至 P14–P16。
+
+## 节点 P1 · 目录迁移：m0/ → src 包
+
+**节点目标**：把散在 m0/ 的代码重构成 src 布局的 learningdiagnoser 包，只搬位置，不改任何逻辑。
+
+**实现思路**：src 布局 + pip install -e . 是包边界最清晰的标准姿势；迁移是全流程唯一允许测试变红的步骤，红着开工、同一次会话修到全绿，修不绿不进下一节点。
+
+**具体动作**：新建 src/learningdiagnoser/{core,schema,validators,agents,eval}/ 空包；git mv 迁移校验器、双 Agent、metrics、tests 与金标 JSON；把 Issue 从校验器拆到 schema/issue.py（原模块 re-export 兼容）；全部改成 learningdiagnoser.* 绝对导入；新建 pyproject.toml（requires-python≥3.11、testpaths=["tests"]、asyncio_mode="auto"）；删除 m0/ 与 requirements-m0.txt。
+
+**成果**：pip install -e . 通过；pytest 73 passed, 1 xfailed 与迁移前完全一致；import learningdiagnoser.agents.architect 无报错——搬完家，行为零变化。
+
+## 节点 P2 · 地基层与契约层
+
+**节点目标**：补 core 地基与 schema 契约层，消除两个 Agent 各养一套 Protocol / FakeLlm / Material 的重复定义。
+
+**实现思路**：契约与地基先行，上层才有唯一真相源：数据结构只有 schema 一份，配置只有 settings 一份，FakeLlm 只有 core 一份；硬编码的并发 6 / 超时 30.0 / 语义重试 2 / 传输 3 全部改读 settings，改配置不再改代码。
+
+**具体动作**：建 schema/issue.py（frozen dataclass Issue）、schema/material.py（Material 含 variables / relation_type / source / warnings）；建 core/exceptions.py（EduError / LlmError / ValidationFailed）、core/config.py（frozen Settings + from_env）、core/logging.py（JSON 日志）、core/llm.py（LlmClient Protocol + FakeLlm：payloads 队列、calls 记录、inflight/peak 统计）、core/retry.py（async call_with_backoff）；两个 Agent 改接 core.llm 并删本地实现，测试统一 from learningdiagnoser.core.llm import FakeLlm。
+
+**成果**：pytest 全绿；grep "class FakeLlm" 全仓库只命中 core/llm.py 一处——重复定义清零，契约从此单源。
+
+## 节点 P3 · 统一入口与架构约束
+
+**节点目标**：给项目唯一 CLI 出口，并把「分层不许反向依赖」从口头纪律变成 CI 可断言的测试。
+
+**实现思路**：架构约束靠人肉 review 迟早失守，改用 ast 扫描每层 import 与白名单比对，反向依赖直接 fail 并打印「文件 → 目标层」；同时断言全仓库只有 cli.py 允许 if __name__ == "__main__"，杜绝旁路入口。
+
+**具体动作**：建 src/learningdiagnoser/cli.py（argparse 子命令 check <graph.json>，逐条打印如 "R2:negative_empty /submodels/0/output_space/negative 说明"，零 Issue exit 0、有 Issue exit 1）；建 tests/test_architecture.py（ALLOWED 依赖白名单 + ast 扫描 + __main__ 断言）。
+
+**成果**：check gold_01 无输出退出码 0、check gold_08 打印 R0 错误退出码 1；架构测试全绿——项目边界由测试把守。
+
+## 节点 P4 · 修分片缺口：让 fully_valid 能真为 True
+
+**节点目标**：修掉「一片只产一条材料 vs M2 要求正例≥3、负例≥2」的契约缺口；明确不改成一片返回数组。
+
+**实现思路**：保持「一片一材料」结构，按 MIN_COUNT 把同一分片展开成多个槽位（slot 编号进 material_id，形如 mat_sm1_positive_1）；单个槽位失败只降级该槽位落模板兜底，不牵连兄弟槽位。
+
+**具体动作**：Shard 增加 slot 字段；MIN_COUNT = {"positive": 3, "negative": 2}，其余类型默认 1；plan_explain_shards / plan_verify_shards 按数量展开成多槽位；fully_valid 收紧为「无 issues 且所有必填槽位都拿到 source=generated 的材料」；新增 3 条测试：槽位数量正确、FakeLlm 全合法时 fully_valid 为 True、单槽位连挂两次只该槽位落 template 且其余不受影响。
+
+**成果**：pytest 全绿且新增测试可见；demo 脚本跑 gold_03 + FakeLlm 打印 fully_valid=True——可交付判定从口号变成可算布尔值。
+
+## 节点 P5 · mypy 门禁
+
+**节点目标**：让 make lint 真正可执行，类型错误挡在合入前。
+
+**实现思路**：strict 模式一步到位；禁止用 # type: ignore 掩盖类型错误（确需 ignore 必须同行写明原因，总数不超过 3 处）；顺序上先修 P4 再上 mypy，避免类型报错刷屏淹没真问题。
+
+**具体动作**：pyproject 增加 dev 依赖组（pytest / pytest-asyncio / mypy）与 [tool.mypy] strict 配置；pip install -e ".[dev]"；全库修到零错；Makefile 的 check 目标固定为 test + lint。
+
+**成果**：mypy 输出 Success: no issues found；make check 一条命令跑完测试与类型检查。
+
+## 节点 P6 · 把「缺第二标注者」变成仓库可见状态
+
+**节点目标**：提交 eval 模板并把「算不出 κ」写进程序行为，而不是写在注释里。
+
+**实现思路**：缺第二标注者时 κ 与 D1/D3 一致率必须返回 None 并打印「无法计算（缺第二标注者）」，严禁回退成 1.0 或 0——宁可暴露缺口，不可伪造数字；pe == 1.0 时 κ 同样返回 None。
+
+**具体动作**：建 tests/fixtures/eval_runs.template.json（10 条：labels_a 填草案分、labels_b 全 null、含 2 条 rejected）；metrics 支持 python -m learningdiagnoser.eval.metrics <file> 打印 Report.render()；新增 3 条测试：缺 labels_b 两指标均 None、单标注者合法率仍可算、同档 κ 为 None。
+
+**成果**：对模板跑 metrics 打印「无法计算（缺第二标注者）」，评测缺口在报告里可见、可复现。
+
+## 节点 P7 · Critic 六维评审骨架
+
+**节点目标**：新增第三个 Agent——Critic 的语义评审骨架，为 M1「语义闸」预留接口，本期不接真实模型。
+
+**实现思路**：规则闸（M1–M8）管结构对不对，语义闸（C1–C6）管材料好不好，两闸分立；骨架期评审结果用 FakeLlm 注入，输入 graph + materials 不可变（深比较证明不改输入）。
+
+**具体动作**：建 agents/critic.py：CriticReport（scores / issues / passed），六维固定键 alignment / causal / contrast / abstraction / anti_rote / verify_unseen，任一维低于阈值 3.0 即 passed=False 且 issues 记 rule="C1".."C6"；新增 7 条测试：六维反例各一条 + 全过一条 + 不改输入证明一条。
+
+**成果**：pytest 全绿，全过案例 CriticReport 可打印——语义闸的形状在 M0 定型，M1 只需换上真模型。
+
+## 节点 P14–P16 · 标注数据闭环（M0 的人工评测环节）
+
+**节点目标**：M0 验收第 3/4 条（κ ≥ 0.6、D1/D3 一致率 ≥ 80%）是纯人工环节，程序只能等数据到位后闭环，发卡顺延为 P14–P16。
+
+**实现思路**：人工环节也要程序护栏——打分工作单与已有分数物理隔离（防抄分，红线有测试）；发现「金标集上 κ(D1) 数学上不可能 ≥ 0.6」后按规矩先修规范再动代码（候选 A：κ 移到未筛选抽样集上算，零方差列报无法计算）；终算未达标不粉饰，根因定性后拍板处置。
+
+**具体动作**：建 docs/annotation_worksheet.md（金标打分工作单）与 docs/annotation_worksheet_samples.md（抽样工作单）；建 scripts/fill_labels.py（分数写回：n/a 仅限 concept_only 的 D3、rejected 拒写、写完自动报完成度、--column a|b）与 scripts/build_sample_runs.py（组装抽样标注集，legal 实算、labels 初始 null）；metrics.cohen_kappa 零方差列返回 None 并与「缺第二标注者」区分渲染；tests/fixtures/eval_runs.json 金标 8/8 与 sample_runs.json 抽样 18 条 × 2 遍实标。
+
+**成果**：抽样集实测：结构合法率 100%（18/18 实算）、一致率 100%、κ(D3)=0.693 达标、κ(D1)=0.217 未达标——3↔4 边界摆动（4/18，无跨大档）叠加分布偏斜，指向 D1 量表锚定描述不可操作而非标注者不可靠；第 4 条原文口径 D3 一致率 75%（gold_02/04 的 knowledge_class 判定分歧）。已拍板候选 C：两条未达标如实入档为已知限制带入后续阶段，M0 不重标、不重跑。
+
+## M0 终版台账
+
+| 验收项 | 门槛 | 实测 | 结论 |
+| :-- | :-- | :-- | :-- |
+| 结构合法率 | ≥ 95% | 100%（18/18 实算） | 达标 |
+| 金标标注 | 完成且无不合格 | 8 条可测全标注；2 条 rejected 结论入档 | 达标 |
+| Cohen's κ | ≥ 0.6 | κ(D3)=0.693 达标；κ(D1)=0.217 未达标 | 定性入档 |
+| D1/D3 一致率 | ≥ 80% | D1 100%；D3 75%（类型判定分歧 2/8） | 定性入档 |
+| 否决结论入档 | 2 条 | gold_08 / extra_memory_options | 达标 |
+
+回归基线（本文写作时实测复跑）：pytest 167 passed, 1 xfailed；mypy 24 文件零错。
+
+---
+
+# M1 阶段：材料闭环（Architect → MaterialSmith → Critic）
+
+#d 阶段总述（类比 M0 的节点循环）
+
+**观点**：M1 把里程碑表的「三 Agent Pipeline」收窄为 Architect → MaterialSmith → Critic，Diagnostician 顺延 M1.5——诊断依赖 LearnerProfile 前置条件最多，Critic 接在已有产物上就能跑，先闭「能真跑出合法材料」这条最短闭环。
+
+**理由**：目标定义为「给一个真实知识点，系统能自己拆出靶图、配齐整套材料，且规则闸（R0–R7 / M1–M8）与语义闸（C1–C6）同时放行」。M0 已把两道闸立稳，M1 只补三件事：真客户端、可重试、全链路真跑取证。
+
+**E（例证）**：施工延续 M0 的节点 PREP 循环（目标 → 思路 → 动作 → 成果，验收贴输出），指令卡 P8–P13；配套六条新契约不得随意放宽：可重试口径（408/409/425/429/5xx → RetryableLlmError，401/403 不可重试）、超时单独成类、重试位置分家（Architect 传输层 / MaterialSmith 分片层）、凭据只从环境变量读、M 规则与 C 规则 Issue 分家、fully_valid 三条件（无 M Issue + 必填槽位全 generated + critic.passed）。
+
+**落点**：以下按节点复述 M1 全程。
+
+## 节点 P8 · 真实模型客户端与 .env
+
+**节点目标**：让系统能真调 DeepSeek，同时不在仓库里留任何密钥。
+
+**实现思路**：stdlib urllib + asyncio.to_thread，不新增第三方依赖；transport 可注入使测试离线可跑；凭据只从环境变量读，缺 key 构造即报错，异常文本不得含 key。
+
+**具体动作**：建 core/live.py（DeepSeekLlm：OpenAI 兼容 /chat/completions，response_format=json_object）与 core/env.py（parse_dotenv / load_dotenv，不覆盖已有环境变量，由入口显式调用）；建 tests/test_live.py（请求形状：URL / Bearer / json_object / 角色顺序 / 超时；401 不泄露 key；四种烂响应形状）与 tests/test_secrets.py（哨兵：扫 src/ 全部 .py 断言无密钥、无 env 时 api_key() 报错）。
+
+**成果**：pytest 全绿；无凭据时脚本 exit 2 并打印三条配置方式；全 ref 历史 sk- 零命中。
+
+## 节点 P9 · 可重试传输错误
+
+**节点目标**：429/5xx 不该被当成不可恢复失败，401 重试一万次也是错的——把「重发有意义」与「重发纯属浪费」分开。
+
+**实现思路**：新增 RetryableLlmError(LlmError)，RETRYABLE_STATUS = {408,409,425,429,500,502,503,504} 与连接重置入内，认证错排除；TimeoutError 单独透传（传输重试只认它）；重试位置分家：Architect 在传输层同一 prompt 退避重发，MaterialSmith 在分片层退避重发——不得因一次 429 就把槽位降成模板。
+
+**具体动作**：core/exceptions.py 加 RetryableLlmError；Architect 的 retry_on 挂新类；MaterialSmith._make 把单次调用包进 call_with_backoff；测试覆盖：429 走传输重试而非语义重试、重试耗尽抛「传输层重试耗尽」且次数受 settings 控制、401 不可重试、口径内每个状态码都可重试。
+
+**成果**：pytest 全绿，重试语义由测试钉死。
+
+## 节点 P10 · 全链路真跑与提示词补充
+
+**节点目标**：用真实模型跑通 Architect → MaterialSmith → Critic，把首跑挂掉的规则变成提示词里的硬约束。
+
+**实现思路**：首跑 27 槽位挂 4 个（M3 负例未引用靶图负概念、M5 causal 缺 cause/effect、M2b 正例没点明概念）——不是规则缺失，是模型不知道约束；修正手段是 Architect 10 条硬约束 + 完整靶图示例、MaterialSmith 10 条硬约束 + 完整材料示例、role 写成结构模板；提示词不可单测，改用三次真实跑取证。
+
+**具体动作**：改写两个 Agent 的提示词与 role 模板；三个知识点真跑取证：Hybrid 召回 vs 单路向量召回、召回率 vs 准确率、头孢类抗生素与酒。
+
+**成果**：三个知识点均 fully_valid=True；make check 全绿。
+
+## 节点 P11 · 第二标注者格式校验
+
+**节点目标**：让「填完就能算 κ」这件事可校验，而不是靠肉眼。
+
+**实现思路**：格式合法性前置：四维齐全、取值 1–5 或 n/a、bool 不算 1 分、rejected 不进分母、非法必须报原因——人工填数也要机器把门。
+
+**具体动作**：建 eval/labels.py（label_problems / annotation_status / ready）与 scripts/check_labels.py（完成度报告，exit 0/1/2）；新增 7 条测试：合法 / 缺维度 / 越界 / 字符串 / bool / 非对象 / 模板 8 条全缺 / 填完 ready / 非法挡路。
+
+**成果**：pytest 全绿；check_labels 对模板打印 0/8 并 exit 1。
+
+## 节点 P12 · 真实结果落盘并回填评测数据
+
+**节点目标**：让「合法率」从手填常量变成测量值。
+
+**实现思路**：每跑一次落一次盘（graph / materials / critic 三件套到 runs/<case>/），回填函数把实测写回评测集；「没测」与「不合法」必须能区分——没跑过的 case 置 legal=null 而非 false；校验器作为参数注入，eval 层不依赖 validators，架构约束不破。
+
+**具体动作**：scripts/run_pipeline_live.py 加 --case-id / --out 落盘；建 eval/backfill.py（纯函数 backfill(records, runs_dir, *, validate)）与 scripts/backfill_eval.py（生成 tests/fixtures/eval_runs.real.json）；metrics.legal_rate 跳过 legal=None，Report.n_unmeasured 单列未测条数。
+
+**成果**：回填 3 条、未测 5 条、rejected 跳 2 条，实测结构合法率 100%（3/3）；pytest 152 passed, 1 xfailed。
+
+## 节点 P13 · 20 条抽样合法率
+
+**节点目标**：把 M0 的 95% 门槛从金标扩展到未筛选样本，真正跑一次。
+
+**实现思路**：抽样清单 = 金标 10 条 + 新增 10 条（6 concept + 4 relation）；已有 run 复用，缺的只跑 Architect 落盘 graph.json（不展开材料，省配额）；金标 8/8 补齐全链路后回填，eval_runs.real.json 的 legal 全部实算。
+
+**具体动作**：建 tests/fixtures/m0_samples.json 与 scripts/sample_m0.py；金标 gold_02/04/06/09/10 补齐全链路；两个发现如实记录——gold_06 被 Critic C5 拦下（同一子模型正例同值同句重复，anti_rote=2.0；M1–M8 规则查不出这类问题，第三道闸门首次真实生效，runs/gold_06/critic.json 留档）；gold_08 与 extra_memory_options 两条人工判 rejected 的知识被 Architect 照常生成合法靶图（拒绝责任目前在人工评审环节，机器侧前移记入 M2 候选）。
+
+**成果**：样本 20 条（rejected 2），结构合法率 18/18 = 100%；金标 8/8 全链路 fully_valid；pytest 156 passed, 1 xfailed。
+
+## M1 验收与已知缺口
+
+**验收（7 项全过）**：真实模型合法靶图 3/3（status=ok）、材料整套合法 3/3（degraded=0 且 missing_slots=0）、语义评审 critic.passed 3/3、整套可交付 fully_valid 3/3、make check 全绿、密钥 sk- 全历史零命中、成本单次 8–33 次请求 / 7–11 秒（门槛 ≤35 次 / ≤15s）。三个知识点实测：27 / 23 / 32 槽位，Critic 六维 3–4 分，均 fully_valid=True。
+
+**已知缺口（不粉饰）**：生成与评审同源（同一模型同一套偏见既写材料也放行，缓解靠 temperature=0.2 + 独立 prompt + 人工抽检）；429 用固定退避未读 Retry-After；架构测试不扫相对导入；κ(D1)=0.217 与 D3 一致率 75% 按候选 C 入档带入后续阶段；Architect knowledge_class 判定 2/8 误判（与 rejected 知识照常生成同属「知识类型判定」缺口，记入 M2 候选）。
+
+#e 复跑命令
+
+```
+python scripts/run_pipeline_live.py "召回率 与 准确率 的关系"   # 退出码 0 可交付 / 1 有缺口 / 2 凭据或连接问题
+make check                                                     # pytest 167 passed, 1 xfailed + mypy 24 文件零错
+```
+
+---
+
+M0 已按候选 C 闭环，M1 验收全过。下一卡待定：先看 M1 材料实验对 D1 精细区分与 knowledge_class 路由的依赖度，再决定是否启动候选 A/B。
