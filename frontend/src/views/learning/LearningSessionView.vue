@@ -430,6 +430,7 @@ import { ElMessage } from 'element-plus'
 import JianggouList from '../../components/JianggouList.vue'
 import TargetGraphCanvas from '../../components/TargetGraphCanvas.vue'
 import { getSession, intake, listSessions, startSession, stepSession } from '../../api/learning'
+import { useLearningStore } from '../../stores/learning'
 import { materialToJianggou, materialsBySubmodel, materialsToJianggou } from '../../utils/jianggou'
 import { EVEN_SAMPLE_MATERIALS } from '../../utils/jianggouSamples'
 import { actionText, failureTypeLabel, transitionLabel } from '../../utils/terms'
@@ -454,6 +455,7 @@ const STAGE_LABELS: Record<string, string> = {
 }
 
 const route = useRoute()
+const learningStore = useLearningStore()
 const sessions = ref<any[]>([])
 const session = ref<any>(null)
 const currentStageCard = ref<any>(null)
@@ -724,6 +726,7 @@ async function loadSessions() {
   try {
     const data = await listSessions()
     sessions.value = data.items || []
+    learningStore.setSessions(sessions.value)
   } catch {
     // 会话列表失败不阻断主区
   }
@@ -737,18 +740,30 @@ async function loadSession(sid: string) {
     lastDecision.value = res.session?.replan || null
     clearAnswers()
     streamEvents.value = []
+    // 断点续学：激活会话并把服务端 failure_history 增量并入本地 store
+    const serverHistory = res.session?.failure_history || []
+    learningStore.setActiveSession(sid)
+    learningStore.mergeFailureHistory(sid, serverHistory)
+    const localHistory = learningStore.failureHistoryOf(sid)
+    const lines = [
+      `${res.session?.knowledge || ''} · 当前阶段 ${stageLabelOf(res.stage)} · 第 ${res.round || 1} 轮 · session ${sid}`,
+    ]
+    const card = res.current_stage || null
+    if (card?.phase_label || card?.phase || res.current_submodel_id) {
+      lines.push(
+        `游标位置：子模型 ${card?.submodel_id || res.current_submodel_id || '—'} · Coach 阶段 ${card?.phase_label || card?.phase || '—'}`,
+      )
+    }
+    lines.push(`本地 failure_history：${localHistory.length} 条（随 step 请求携带）`)
     pushStream({
       kind: 'restore',
       title: '已恢复会话（断点续学）',
       tagType: 'info',
-      lines: [
-        `${res.session?.knowledge || ''} · 当前阶段 ${stageLabelOf(res.stage)} · 第 ${res.round || 1} 轮 · session ${sid}`,
-      ],
+      lines,
     })
     for (const t of res.session?.timeline || []) {
       pushStream(timelineEntryToStream(t))
     }
-    localStorage.setItem('ld_active_session', sid)
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '加载会话失败')
   }
@@ -771,7 +786,9 @@ async function onStartSession() {
       tagType: 'info',
       lines: [`${res.session.knowledge} · 从「${stageLabelOf(res.stage)}」开始 · session ${res.session.session_id}`],
     })
-    localStorage.setItem('ld_active_session', res.session.session_id)
+    const sid = res.session.session_id
+    learningStore.setActiveSession(sid)
+    learningStore.mergeFailureHistory(sid, res.session?.failure_history || [])
     await loadSessions()
     ElMessage.success(`会话已创建：${res.session.knowledge}（从「${stageLabelOf(res.stage)}」开始）`)
   } catch (e: any) {
@@ -786,14 +803,25 @@ async function runStep(payload: { answers?: Record<string, string>; advance?: bo
   if (!sid || stepping.value) return
   stepping.value = true
   try {
-    const res = await stepSession(sid, payload)
+    const res = await stepSession(sid, {
+      ...payload,
+      failure_history: learningStore.failureHistoryOf(sid),
+    })
     applyResponse(res)
     event.value = res.event || null
+    // step 成功后把 failure_history 增量写回本地 store（随下一次请求继续携带）
+    const mergedEntries = [
+      ...(res.session?.failure_history || []),
+      ...(res.event?.type === 'replan' && res.event?.decision?.dominant_failure
+        ? [res.event.decision.dominant_failure]
+        : []),
+    ]
+    learningStore.mergeFailureHistory(sid, mergedEntries)
+    learningStore.setActiveSession(sid)
     // 事件到达即插入消息流（不做批量缓冲，立即渲染）
     if (res.event) pushStream(eventToStream(res.event))
     if (res.event?.type === 'replan') lastDecision.value = res.event.decision || null
     if (res.event?.type === 'verify_questions') clearAnswers()
-    localStorage.setItem('ld_active_session', sid)
     await loadSessions()
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '执行当前步骤失败')

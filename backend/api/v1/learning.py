@@ -400,6 +400,9 @@ class SessionStepRequest(BaseModel):
         None, description="验证阶段提交答案（submodel_id → 答案）；不传则只出题"
     )
     advance: bool = Field(False, description="继承模型阶段：True 推进到下一阶段")
+    failure_history: list[str] | None = Field(
+        None, description="前端本地 store 累积的失败历史，增量并入会话状态并随请求携带"
+    )
 
 
 def _session_payload(session: dict[str, Any], *, resumed: bool | None = None) -> dict[str, Any]:
@@ -511,6 +514,14 @@ async def step_learning_session(
     state = await fetch_learning_session(db, user_id=uid, tenant_id=tid, session_id=session_id)
     if state is None:
         raise HTTPException(status_code=404, detail="学习会话不存在")
+    if req.failure_history:
+        # 断点续学闭环：把前端本地 store 累积的 failure_history 增量并入会话状态
+        merged_history = [str(x).strip() for x in (state.get("failure_history") or []) if str(x).strip()]
+        for item in req.failure_history:
+            val = str(item or "").strip()
+            if val and val not in merged_history:
+                merged_history.append(val)
+        state = {**state, "failure_history": merged_history}
     out = await execute_step(state, answers=req.answers, advance=req.advance)
     new_state: dict[str, Any] = out["session"]
     event: dict[str, Any] = out["event"]

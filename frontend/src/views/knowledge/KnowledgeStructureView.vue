@@ -21,6 +21,9 @@
             <el-tag size="small" class="tag" :type="g.knowledge_kind === 'info' ? 'warning' : 'success'">
               {{ g.knowledge_kind === 'info' ? '信息（记忆流程）' : '知识（学习流程）' }}
             </el-tag>
+            <el-tag v-if="unfinishedOf(g.knowledge)" size="small" type="warning" class="tag">
+              未完成会话 · 断点续学
+            </el-tag>
             <span class="muted tag">子模型 {{ (g.submodels || []).length }} 个</span>
             <span v-if="g.updated_at" class="muted tag">更新于 {{ formatTime(g.updated_at) }}</span>
           </div>
@@ -28,7 +31,8 @@
             <el-button
               size="small"
               type="primary"
-              @click="$router.push(`/learning?knowledge=${encodeURIComponent(g.knowledge)}`)"
+              :loading="continuing === g.knowledge"
+              @click="onContinue(g)"
             >
               继续学习
             </el-button>
@@ -96,11 +100,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getKnowledgeStructure } from '../../api/learning'
+import { getKnowledgeStructure, getSession, listSessions, startSession } from '../../api/learning'
+import { useLearningStore } from '../../stores/learning'
 
+const router = useRouter()
+const store = useLearningStore()
 const loading = ref(false)
 const groups = ref<any[]>([])
+const continuing = ref('')
 
 const totalSubmodels = computed(() =>
   groups.value.reduce((acc, g) => acc + ((g.submodels || []).length || 0), 0),
@@ -128,12 +137,57 @@ function masteryLabel(v: number | undefined) {
 async function load() {
   loading.value = true
   try {
-    const data = await getKnowledgeStructure()
+    const [data, sessionsRes] = await Promise.all([
+      getKnowledgeStructure(),
+      listSessions(50).catch(() => ({ items: [] })),
+    ])
     groups.value = data.items || []
+    store.setSessions(sessionsRes.items || [])
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '加载知识结构失败')
   } finally {
     loading.value = false
+  }
+}
+
+function unfinishedOf(knowledge: string) {
+  return store.findUnfinishedFor(knowledge)
+}
+
+// 继续学习：有未完成 session → GET /sessions/{id} 恢复游标跳转；否则 POST /sessions/start
+async function onContinue(g: any) {
+  if (continuing.value) return
+  continuing.value = g.knowledge
+  try {
+    const listRes = await listSessions(50)
+    store.setSessions(listRes.items || [])
+    const target = store.findUnfinishedFor(g.knowledge)
+    let sid = ''
+    if (target?.session_id) {
+      sid = String(target.session_id)
+      const restored = await getSession(sid)
+      store.setActiveSession(sid)
+      store.mergeFailureHistory(sid, restored.session?.failure_history || [])
+      const card = restored.current_stage
+      const phase = card?.phase_label || card?.phase
+      ElMessage.success(
+        `已恢复断点：${g.knowledge} · ${restored.stage_label || restored.stage}${phase ? ' · ' + phase : ''}`,
+      )
+    } else {
+      const started = await startSession({
+        knowledge: g.knowledge,
+        graph: g.source_graph || undefined,
+      })
+      sid = String(started.session?.session_id || '')
+      store.setActiveSession(sid)
+      store.mergeFailureHistory(sid, started.session?.failure_history || [])
+      ElMessage.success(`已新建学习会话：${g.knowledge}`)
+    }
+    if (sid) await router.push({ path: '/learning', query: { session: sid } })
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '继续学习失败')
+  } finally {
+    continuing.value = ''
   }
 }
 

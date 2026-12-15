@@ -128,11 +128,19 @@ export async function getSession(sessionId: string) {
 
 export async function stepSession(
   sessionId: string,
-  payload: { answers?: Record<string, string> | null; advance?: boolean } = {},
+  payload: {
+    answers?: Record<string, string> | null
+    advance?: boolean
+    failure_history?: string[] | null
+  } = {},
 ) {
   const resp = await client.post(
     `/learning/sessions/${encodeURIComponent(sessionId)}/step`,
-    { answers: payload.answers ?? null, advance: payload.advance ?? false },
+    {
+      answers: payload.answers ?? null,
+      advance: payload.advance ?? false,
+      failure_history: payload.failure_history ?? null,
+    },
   )
   return resp.data
 }
