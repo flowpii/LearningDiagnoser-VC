@@ -281,6 +281,46 @@
             </div>
           </el-card>
 
+          <!-- 逐事件消息流：step 事件到达即插入，不做批量缓冲 -->
+          <el-card class="block event-stream-card" shadow="never">
+            <template #header>
+              <div class="card-head">
+                <span>会话事件流（逐事件增量渲染）</span>
+                <span class="muted">step 事件到达即插入 · 共 {{ streamEvents.length }} 条</span>
+              </div>
+            </template>
+            <div ref="streamBox" class="stream-box">
+              <div v-if="!streamEvents.length" class="muted">
+                执行当前步骤后，step 事件会立即追加到这里，不做批量缓冲。
+              </div>
+              <div v-for="(ev, idx) in streamEvents" :key="idx" class="stream-item" :class="ev.kind">
+                <div class="stream-meta">
+                  <el-tag size="small" :type="ev.tagType">{{ ev.title }}</el-tag>
+                  <span class="muted">{{ ev.at }}</span>
+                </div>
+                <div class="stream-body">
+                  <div v-for="(line, li) in ev.lines" :key="li" class="stream-line">{{ line }}</div>
+                  <div v-if="ev.failures?.length" class="failure-list">
+                    <el-tag
+                      v-for="(f, fi) in ev.failures"
+                      :key="fi"
+                      size="small"
+                      type="danger"
+                      class="failure-tag"
+                    >
+                      {{ f.submodel_id }} · {{ f.label }}<template v-if="f.reason">：{{ f.reason }}</template>
+                    </el-tag>
+                  </div>
+                  <div v-if="ev.transition" class="transition-line">
+                    <span class="transition-mark">转场</span>
+                    <b>{{ ev.transition }}</b>
+                    <span v-if="ev.transitionDetail" class="muted">（{{ ev.transitionDetail }}）</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </el-card>
+
           <!-- 验证报告（判分后） -->
           <el-card v-if="gradedItems.length" class="block" shadow="never">
             <template #header>
@@ -337,10 +377,10 @@
                   <b>验证报告</b>：泛化度 {{ verificationLevelLabel(t.generalization_level) }}；
                   失败子模型 {{ (t.failed_submodels || []).join('、') || '—' }}
                 </div>
-                <div><b>失败类型（原词）</b>：{{ t.dominant_failure || '—' }}</div>
+                <div><b>失败类型（原词）</b>：{{ failureLabelOf(t.dominant_failure) }}</div>
                 <div>
                   <b>改方</b>：{{ actionLabel(t.action) }}（{{ t.strategy || '-' }}）→
-                  下一站：{{ stageLabelOf(t.next_step) }}
+                  <b class="transition-inline">转场：{{ transitionOf(t.action, t.next_step) }}</b>
                   <span v-if="t.reason" class="muted">｜{{ t.reason }}</span>
                 </div>
               </el-timeline-item>
@@ -373,13 +413,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import JianggouList from '../../components/JianggouList.vue'
 import TargetGraphCanvas from '../../components/TargetGraphCanvas.vue'
 import { getSession, intake, listSessions, startSession, stepSession } from '../../api/learning'
 import { materialToJianggou, materialsBySubmodel, materialsToJianggou } from '../../utils/jianggou'
+import { actionText, failureTypeLabel, transitionLabel } from '../../utils/terms'
 
 const STAGES = [
   { key: 'describe', label: '描述知识' },
@@ -418,6 +459,24 @@ const goalHint = ref('')
 const intakeLoading = ref(false)
 const profile = ref<any>(null)
 const answers = reactive<Record<string, string>>({})
+
+interface StreamFailure {
+  submodel_id: string
+  label: string
+  reason?: string
+}
+interface StreamItem {
+  kind: string
+  title: string
+  tagType: 'info' | 'success' | 'warning' | 'danger' | ''
+  at: string
+  lines: string[]
+  failures?: StreamFailure[]
+  transition?: string
+  transitionDetail?: string
+}
+const streamEvents = ref<StreamItem[]>([])
+const streamBox = ref<HTMLElement | null>(null)
 
 const stepIndex = computed(() => {
   const idx = STAGES.findIndex((s) => s.key === stage.value)
@@ -470,17 +529,162 @@ function verificationLevelLabel(level?: string) {
 }
 
 function actionLabel(action?: string) {
-  const map: Record<string, string> = {
-    rematerialize: '改材料',
-    rebuild_graph: '重拆靶图',
-    continue: '继续（不改材料）',
+  return actionText(action)
+}
+
+function failureLabelOf(key?: string, fallback?: string) {
+  if (!key) return '—'
+  return failureTypeLabel(key, fallback)
+}
+
+function transitionOf(action?: string, nextStep?: string) {
+  return transitionLabel(action, nextStep)
+}
+
+function nowTime() {
+  return new Date().toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+function pushStream(item: Omit<StreamItem, 'at'> & { at?: string }) {
+  streamEvents.value.push({ at: nowTime(), ...item })
+  nextTick(() => {
+    if (streamBox.value) streamBox.value.scrollTop = streamBox.value.scrollHeight
+  })
+}
+
+function failureItemsOf(decision: any): StreamFailure[] {
+  const raw = decision?.failure_items
+  if (Array.isArray(raw) && raw.length) {
+    return raw.map((it: any) => ({
+      submodel_id: String(it.submodel_id || '-'),
+      label: failureTypeLabel(it.failure_type, it.failure_label),
+      reason: it.reason || '',
+    }))
   }
-  return map[action || ''] || action || '—'
+  if (decision?.dominant_failure) {
+    return [{ submodel_id: '主导', label: failureLabelOf(decision.dominant_failure) }]
+  }
+  return []
+}
+
+function eventToStream(ev: any): Omit<StreamItem, 'at'> {
+  const type = String(ev?.type || '')
+  if (type === 'describe') {
+    const lines = [
+      `初稿靶图：子模型 ${ev.submodel_count ?? '-'} 个；状态 ${ev.status || '-'}`,
+    ]
+    if (ev.error) lines.push(`错误：${ev.error}`)
+    if ((ev.issues || []).length) lines.push(`规则问题：${ev.issues.length} 条`)
+    return { kind: type, title: '描述知识', tagType: ev.status === 'failed' ? 'danger' : 'info', lines }
+  }
+  if (type === 'evaluate') {
+    const lines = [`建议方向：${ev.recommended_direction || '-'}`]
+    if (ev.summary) lines.push(`诊断摘要：${ev.summary}`)
+    if (ev.error) lines.push(`错误：${ev.error}`)
+    return { kind: type, title: '评估学况', tagType: 'warning', lines }
+  }
+  if (type === 'materials') {
+    return {
+      kind: type,
+      title: '制定材料',
+      tagType: ev.critic_passed ? 'success' : 'warning',
+      lines: [
+        `材料 ${ev.materials_count ?? '-'} 条；降级 ${ev.degraded_count ?? 0} 条`,
+        `Critic 六维评审：${ev.critic_passed ? '通过' : '未通过'}`,
+      ],
+    }
+  }
+  if (type === 'inherit_start' || type === 'inherit_current' || type === 'inherit_advance') {
+    const st = ev.current_stage || {}
+    return {
+      kind: type,
+      title: type === 'inherit_advance' ? '继承模型 · 下一段' : '继承模型',
+      tagType: '',
+      lines: [
+        `阶段：${st.phase_label || st.phase || '-'}（${st.phase || '-'}）；子模型 ${st.submodel_id || '-'}`,
+        `进度：${Number(ev.cursor ?? 0) + 1} / ${ev.total_steps ?? coachStages.value.length}`,
+      ],
+    }
+  }
+  if (type === 'inherit_done') {
+    return { kind: type, title: '继承模型完成', tagType: 'success', lines: ['进入验证模型'] }
+  }
+  if (type === 'verify_questions') {
+    return {
+      kind: type,
+      title: '验证模型 · 出题',
+      tagType: 'warning',
+      lines: [`生成 ${(ev.items || []).length} 道未见情境题（pending，不把未验证当作学会）`],
+    }
+  }
+  if (type === 'verify_graded') {
+    return {
+      kind: type,
+      title: '验证模型 · 判分',
+      tagType: (ev.failed_submodels || []).length ? 'warning' : 'success',
+      lines: [
+        `泛化度：${verificationLevelLabel(ev.generalization_level)}；均分 ${ev.average_score ?? '-'}`,
+        `通过：${(ev.passed_submodels || []).join('、') || '—'}`,
+        `失败：${(ev.failed_submodels || []).join('、') || '—'}`,
+      ],
+    }
+  }
+  if (type === 'replan') {
+    const d = ev.decision || {}
+    const failures = failureItemsOf(d)
+    const lines = [
+      `失败类型（原词）：${failures.map((f) => f.label).join('、') || '—'}`,
+      `改方：${actionLabel(d.action)}（${d.strategy || '-'}）${d.material_hints?.length ? '；提示：' + d.material_hints.join('；') : ''}`,
+    ]
+    if (d.reason) lines.push(`理由：${d.reason}`)
+    return {
+      kind: type,
+      title: '复诊 · 失败归类与改方',
+      tagType: d.action === 'rebuild_graph' ? 'danger' : d.action === 'rematerialize' ? 'warning' : 'success',
+      lines,
+      failures,
+      transition: transitionLabel(d.action, d.next_step || ev.stage),
+      transitionDetail: `${d.action || '-'} → ${ev.stage || d.next_step || '-'}`,
+    }
+  }
+  if (type === 'done') {
+    return { kind: type, title: '完成', tagType: 'success', lines: ['本轮学习循环完成'] }
+  }
+  return {
+    kind: type || 'event',
+    title: type || '事件',
+    tagType: 'info',
+    lines: [ev?.error ? `错误：${ev.error}` : JSON.stringify(ev)],
+  }
+}
+
+function timelineEntryToStream(t: any): Omit<StreamItem, 'at'> {
+  const failures: StreamFailure[] = (t.failed_submodels || []).length || t.dominant_failure
+    ? [
+        {
+          submodel_id: (t.failed_submodels || []).join('、') || '复诊',
+          label: failureLabelOf(t.dominant_failure),
+        },
+      ]
+    : []
+  return {
+    kind: 'replan',
+    title: `第 ${t.round} 轮 · 复诊回环`,
+    tagType: t.action === 'rebuild_graph' ? 'danger' : t.action === 'rematerialize' ? 'warning' : 'success',
+    lines: [
+      `验证报告：泛化度 ${verificationLevelLabel(t.generalization_level)}；失败子模型 ${(t.failed_submodels || []).join('、') || '—'}`,
+      `改方：${actionLabel(t.action)}（${t.strategy || '-'}）`,
+      t.reason ? `理由：${t.reason}` : '',
+    ].filter(Boolean),
+    failures,
+    transition: transitionLabel(t.action, t.next_step),
+    transitionDetail: `${t.action || '-'} → ${t.next_step || '-'}`,
+  }
 }
 
 function decisionTitle(d: any) {
-  const failure = d?.dominant_failure ? `（失败类型：${d.dominant_failure}）` : ''
-  return `${actionLabel(d?.action)} → ${stageLabelOf(d?.next_step)}${failure}`
+  const failure = d?.dominant_failure ? `（失败类型：${failureLabelOf(d.dominant_failure)}）` : ''
+  return `${actionLabel(d?.action)} → ${transitionLabel(d?.action, d?.next_step)}${failure}`
 }
 
 function applyResponse(res: any) {
@@ -519,6 +723,18 @@ async function loadSession(sid: string) {
     event.value = null
     lastDecision.value = res.session?.replan || null
     clearAnswers()
+    streamEvents.value = []
+    pushStream({
+      kind: 'restore',
+      title: '已恢复会话（断点续学）',
+      tagType: 'info',
+      lines: [
+        `${res.session?.knowledge || ''} · 当前阶段 ${stageLabelOf(res.stage)} · 第 ${res.round || 1} 轮 · session ${sid}`,
+      ],
+    })
+    for (const t of res.session?.timeline || []) {
+      pushStream(timelineEntryToStream(t))
+    }
     localStorage.setItem('ld_active_session', sid)
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '加载会话失败')
@@ -535,6 +751,13 @@ async function onStartSession() {
     event.value = null
     lastDecision.value = null
     clearAnswers()
+    streamEvents.value = []
+    pushStream({
+      kind: 'restore',
+      title: '会话已创建',
+      tagType: 'info',
+      lines: [`${res.session.knowledge} · 从「${stageLabelOf(res.stage)}」开始 · session ${res.session.session_id}`],
+    })
     localStorage.setItem('ld_active_session', res.session.session_id)
     await loadSessions()
     ElMessage.success(`会话已创建：${res.session.knowledge}（从「${stageLabelOf(res.stage)}」开始）`)
@@ -553,6 +776,8 @@ async function runStep(payload: { answers?: Record<string, string>; advance?: bo
     const res = await stepSession(sid, payload)
     applyResponse(res)
     event.value = res.event || null
+    // 事件到达即插入消息流（不做批量缓冲，立即渲染）
+    if (res.event) pushStream(eventToStream(res.event))
     if (res.event?.type === 'replan') lastDecision.value = res.event.decision || null
     if (res.event?.type === 'verify_questions') clearAnswers()
     localStorage.setItem('ld_active_session', sid)
@@ -728,5 +953,69 @@ onMounted(async () => {
 }
 .replan-alert {
   margin-top: 10px;
+}
+.event-stream-card :deep(.el-card__body) {
+  padding-top: 8px;
+}
+.stream-box {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stream-item {
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: #fafafa;
+}
+.stream-item.replan {
+  border-color: #f3d19e;
+  background: #fffaf0;
+}
+.stream-item.restore {
+  background: #f4f9ff;
+  border-color: #d9ecff;
+}
+.stream-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.stream-line {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #303133;
+  white-space: pre-wrap;
+}
+.failure-list {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.failure-tag {
+  height: auto;
+  white-space: normal;
+}
+.transition-line {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed #e4e7ed;
+  font-size: 12px;
+}
+.transition-mark {
+  display: inline-block;
+  background: #409eff;
+  color: #fff;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: 4px;
+  font-size: 11px;
+}
+.transition-inline {
+  color: #409eff;
 }
 </style>

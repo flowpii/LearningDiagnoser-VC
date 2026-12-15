@@ -188,6 +188,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getKnowledgeStructure, saveFormulation } from '../api/learning'
 import { MATERIAL_TYPE_LABELS, systemDraftFromSubmodel, type SystemDraft } from '../utils/jianggou'
+import { failureTypeLabel } from '../utils/terms'
 
 const props = defineProps<{
   graph: any | null
@@ -258,7 +259,8 @@ const stageMeta = computed(
 const lastFailure = computed(() => {
   const tl = props.session?.timeline || []
   if (!tl.length) return ''
-  return tl[tl.length - 1]?.dominant_failure || ''
+  const key = tl[tl.length - 1]?.dominant_failure || ''
+  return key ? failureTypeLabel(key) : ''
 })
 
 function roleLabel(role?: string) {
