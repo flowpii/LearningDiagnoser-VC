@@ -692,6 +692,18 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：pytest +10，累计 180 passed；Replanner 单 Agent 与 /api/v1/learning/replan 接口可用。
 
+## 节点 F6 · 前端骨架（Vue3+Vite+ElementPlus+Pinia+Router）
+
+**节点目标**：复用课件 09 章前端架构（Vue3 Composition API + Vite 5 + Element Plus + Pinia + Vue Router 4 + Axios），改为学诊对应前端：先搭骨架（登录页、主布局、Dashboard 三入口），为 F7 学诊页面与 F8 前后端联调打好地基。
+
+**实现思路**：dev 服务器 :3000，vite proxy 把 `/api` 转发到 `http://localhost:8000`；Axios 实例 baseURL `/api/v1`，请求拦截器从 localStorage 注入 `Bearer ld_token`，响应拦截器 401 清 token 并跳 `/login`；Pinia `useAuthStore` 管理 token/userId/role（初始化读 localStorage）；Router 守卫未登录跳 `/login?redirect=...`、已登录访问 `/login` 跳 `/dashboard`；SSE 后续走 `VITE_API_BASE_URL` 直连（绕过代理缓冲）。侧边菜单预留 `/chat`、`/pipeline`、`/learning` 三项，路由在 F7 补齐。
+
+**踩坑与修正**：`npm install` 报 allowScripts 未批准 esbuild/vue-demi 的 postinstall，担心 esbuild 平台二进制缺失；实测 `npm run build` 通过（optionalDependencies 已装 win32-x64 二进制），无需额外批准。
+
+**具体动作**：修改 `.gitignore`（加 `node_modules/`、`frontend/dist/`）；新建 `frontend/` 下 package.json、vite.config.ts、tsconfig.json、index.html、.env.example、src/env.d.ts、src/main.ts、src/App.vue、src/api/client.ts、src/api/auth.ts、src/stores/auth.ts、src/router/index.ts（login + dashboard）、src/components/layout/AppLayout.vue、src/views/LoginView.vue、src/views/DashboardView.vue；执行 `npm install --no-fund --no-audit` 与 `npm run build`。
+
+**成果**：`npm run build` 成功（1681 modules，dist 产物生成）；学诊前端骨架就绪，登录/守卫/布局/Dashboard 三入口可用（测试账号 seed：learner/Learner@123456）。
+
 
 
 
