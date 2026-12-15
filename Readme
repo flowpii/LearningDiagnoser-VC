@@ -464,4 +464,28 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/stre
 # 带 JWT 调统一入口（登录后）：POST /api/v1/chat/stream {"session_id":"s1","message":"你好"}
 ```
 
+---
+
+# 阶段 D：Checkpointer 多轮记忆与对话历史（课件 5.9 / 7.4 / 7.10 学诊版）
+
+#d 阶段总述
+
+**观点**：给学诊统一入口补上「记忆」两件套——进程内多轮记忆（LangGraph Checkpointer `MemorySaver` 按 thread_id 隔离会话）+ 可持久化对话历史（PostgreSQL `chat_sessions` / `chat_messages` 两表），并让 `/api/v1/chat/stream` 每轮读写上下文。
+
+**理由**：C 阶段统一入口按单轮执行，`session_id` 只做标识透传——用户上一轮问过「什么是向量召回」，下一轮说「那它的负例材料呢」，系统完全不记得上下文。课件用「MemorySaver（图状态）+ 摘要表（跨进程持久化）+ 滑动窗口/摘要压缩（Token 控制）」三件套解决这个问题；学诊照着落地，同时因为学诊三个专家图（Architect / MaterialSmith / Critic）是「输入知识点 → 输出结构化靶图/材料/评审」的单轮流水线（State 里还放着 LLM 对象、不可 msgpack 序列化），多轮记忆挂在「统一入口的对话会话」这一层，而不是挂到三个专家图上。
+
+**例证**：拆成三节点推进：D1 记忆管理底座（memory.py）→ D2 对话历史落库（chat_sessions / chat_messages + chat_store）→ D3 Checkpointer 会话记忆图 + 统一入口接入 + 历史查询接口；每完成一节点同步续写本记录并提交一次 git commit。
+
+**落点**：以下按节点复述，收尾给 D 阶段台账与已知缺口。
+
+## 节点 D1 · 记忆管理底座（backend/core/memory.py）
+
+**节点目标**：落地课件的记忆管理基础工具：MemorySaver 单例管理 + thread_id 构造 + 滑动窗口裁剪 + 摘要压缩（LLM）。
+
+**实现思路**：`get_memory_saver(agent_type)` 按 Agent 类型缓存独立 MemorySaver（不同图 State schema 不同，共用会 msgpack 冲突）；`build_thread_id(user_id, session_id)` 用 `user_{id}_session_{sid}` 隔离会话、`build_config` 拼 configurable 字典；滑动窗口 `trim_messages_to_window` 保留最近 N 轮（1 轮 = 2 条），SystemMessage 置顶不占配额；`should_trigger_summary` 按「轮数 ≥ 阈值且是阈值整数倍」触发（10→20→30 轮），`compress_to_summary` 调 LLMFactory 的 summarize 路由做增量压缩（把旧摘要与新对话合并）；消息文本提取 `msg_text` 兼容 str / list content。
+
+**具体动作**：`backend/core/llm_factory.py` 路由表加 `summarize`（deepseek-chat）；新建 `backend/core/memory.py`（get_memory_saver / build_thread_id / build_config / msg_text / trim_messages_to_window / should_trigger_summary / compress_to_summary + 学诊版摘要 prompt）；新建 `tests/test_memory.py` 7 条（thread_id/config 格式 / saver 单例与隔离 / 窗口裁剪保 System 与最近 3 轮 / 窗口内不裁剪 / 摘要触发 9 不触发 10 触发 / 压缩 prompt 带旧摘要与新对话且 strip / list content 提取）。
+
+**成果**：pytest +7，累计 103 passed——记忆控制两策略（窗口 + 摘要）与 Checkpointer 管理底座离线验证通过。
+
 
