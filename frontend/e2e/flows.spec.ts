@@ -355,6 +355,17 @@ test('链路1：登录→工作台恢复→五步循环→复诊回环回到评�
   await page.waitForURL('**/learning?session=s-e2e-1')
   await expect(page.getByRole('heading', { name: '知识渐构' })).toBeVisible()
   await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
+  // 三区结构：顶栏 + 左主区单操作卡（60%）+ 右栏 Tab（40%，默认靶图画布）
+  await expect(page.locator('.learning-top-bar')).toBeVisible()
+  await expect(page.locator('.main-col .step-card')).toHaveCount(1)
+  await expect(page.locator('.right-panel')).toBeVisible()
+  await expect(page.locator('.graph-canvas')).toBeVisible()
+  await expect(page.locator('.el-tab-pane:visible')).toHaveCount(1)
+  await expect(page.getByText('当前材料（按子模型分组 · 渐构段落色标）')).toHaveCount(0)
+  await expect(page.getByText('循环时间线（再诊断看得见）')).toHaveCount(0)
+  // 切到「循环时间线」Tab 查看逐事件事件流
+  await page.getByRole('tab', { name: '循环时间线' }).click()
+  await expect(page.getByText('循环时间线（再诊断看得见）')).toBeVisible()
   await expect(page.getByText('当前步骤：描述知识')).toBeVisible()
   await expect(page.locator('.stream-item')).toHaveCount(1)
 
@@ -401,11 +412,10 @@ test('链路1：登录→工作台恢复→五步循环→复诊回环回到评�
   expect(streamText).toContain('复诊 · 失败归类与改方')
   expect(streamText).toContain('下层丢失')
   expect(streamText).toContain('回到评估学况')
-  // 靶图画布状态来自 session state（evaluate）
+  // 切回默认「靶图画布」Tab：状态来自 session state（evaluate）
+  await page.getByRole('tab', { name: '靶图画布' }).click()
   await expect(page.getByText('当前循环阶段：评估学况中')).toBeVisible()
   await expect(page.locator('.stage-key', { hasText: 'evaluate' })).toBeVisible()
-  // 循环时间线可见
-  await expect(page.getByText('循环时间线（再诊断看得见）')).toBeVisible()
 })
 
 test('链路2：登录→AI 诊学助手 SSE→info 走记忆流程引导卡片', async ({ page }) => {
@@ -566,11 +576,24 @@ test('链路3：知识档案→断点续学恢复同一子模型与 Coach 阶段
   await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
   await expect(page.getByText(/断点续学：继承模型/)).toBeVisible()
   await expect(page.getByText('当前步骤：继承模型')).toBeVisible()
-  await expect(page.getByText('游标位置：子模型 sm1 · Coach 阶段 示范')).toBeVisible()
-  await expect(page.getByText('本地 failure_history：1 条（随 step 请求携带）')).toBeVisible()
   await expect(page.getByText('示范（demo）')).toBeVisible()
   await expect(page.getByText('第 1 / 2 段')).toBeVisible()
   await expect(page.getByText('当前循环阶段：继承模型中')).toBeVisible()
+  // 三区结构：顶栏 + 左主区单操作卡 + 右栏默认靶图画布 Tab
+  await expect(page.locator('.learning-top-bar')).toBeVisible()
+  await expect(page.locator('.learning-top-bar .loop-step')).toHaveCount(6)
+  await expect(page.locator('.learning-top-bar')).toContainText('当前子模型')
+  await expect(page.locator('.main-col .step-card')).toHaveCount(1)
+  await expect(page.locator('.right-panel')).toBeVisible()
+  await expect(page.locator('.el-tab-pane:visible')).toHaveCount(1)
+  await expect(page.getByPlaceholder('如：求导法则')).toHaveCount(0)
+  await expect(page.getByText('开始新的知识渐构')).toHaveCount(0)
+  await expect(page.getByText('当前材料（按子模型分组 · 渐构段落色标）')).toHaveCount(0)
+  await expect(page.getByText('循环时间线（再诊断看得见）')).toHaveCount(0)
+  // 切到「循环时间线」Tab 查看恢复事件流（游标位置 + 本地 failure_history）
+  await page.getByRole('tab', { name: '循环时间线' }).click()
+  await expect(page.getByText('游标位置：子模型 sm1 · Coach 阶段 示范')).toBeVisible()
+  await expect(page.getByText('本地 failure_history：1 条（随 step 请求携带）')).toBeVisible()
 
   // 本地 store 持久化：active session 与 failure_history 增量写回
   const store = await page.evaluate(() => ({

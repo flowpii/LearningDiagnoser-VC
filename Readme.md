@@ -1010,3 +1010,32 @@ npm run test:e2e
 **验收**：`npm run build` 通过；`npx playwright test` → 3 passed（登录落地页只有恢复横幅 + 三张卡，无其他入口/表单；继续学习一键恢复到原 session）。
 
 **成果**：学诊工作台三卡落地，登录落地页入口收敛完成；下一步进入第 3 步「知识渐构三区布局重构」。
+
+## 节点 I3 · 知识渐构三区布局重构（步 3）
+
+**节点目标**：`/learning` 移除会话列表与新建表单，只保留三区布局；任一时刻左主区只有一个操作卡片；顶栏回答靶图三问；右栏三 Tab 默认靶图画布；单组件文件 ≤300 行。
+
+**实现思路**：
+- **顶栏（`LearningTopBar.vue`）**：`学什么 · 子模型进度（sm1 → sm2 → …）`（来自 `session.graph.submodels`，当前/已完成着色）+ `现在在哪一步 · 五步循环 → 复诊`（describe→evaluate→materials→inherit→verify→replan，当前/已完成着色）+ `当前子模型`（含 Coach 阶段）+ 断点续学阶段与「材料页示例」按钮。
+- **左主区 60%（`StepActionCard.vue`）**：只渲染当前步骤操作卡（describe/evaluate/materials 操作；inherit 按 Coach 当前阶段定向/示范/练习/变式/反馈之一；verify 出题作答；replan 失败类型原书词 + 改方动作；done 收尾）；继承阶段已完成 Coach 阶段折叠为 `el-collapse` 时间线，不占主区；`main-col` 只此一张 `.step-card`。
+- **右栏 40%（`RightTabsPanel.vue`）**：Tab 默认「靶图画布」（`TargetGraphCanvas`）/「材料包」（`MaterialsPanel`，按子模型分组 + `JianggouList` 渐构段落色标）/「循环时间线」（`LoopTimeline` + `SessionEventStream` 逐事件增量流）；后两个 Tab 使用 `lazy`，未切换时不展开。
+- **逻辑抽离**：事件映射/标签/时间线转换移至 `utils/learningEvents.ts`；`LearningSessionView.vue` 只保留会话加载、step 推进、`failure_history` 同步与三区编排；无 session 时只显示一个引导主卡（去学诊工作台 / 去 AI 诊学助手）。
+
+**组件行数（均 ≤300 行）**：
+
+| 文件 | 行数 | 职责 |
+| :-- | --: | :-- |
+| `views/learning/LearningSessionView.vue` | 255 | 三区编排 + 会话加载/step/failure_history |
+| `components/learning/LearningTopBar.vue` | 200 | 顶栏：子模型进度 + 五步循环 + 当前子模型 |
+| `components/learning/StepActionCard.vue` | 295 | 左主区唯一当前步骤操作卡 |
+| `components/learning/RightTabsPanel.vue` | 69 | 右栏三 Tab（靶图/材料/循环时间线） |
+| `components/learning/MaterialsPanel.vue` | 55 | 材料包：按子模型分组 + 渐构段落色标 |
+| `components/learning/LoopTimeline.vue` | 53 | 循环时间线（每轮验证报告→失败类型→改方） |
+| `components/learning/SessionEventStream.vue` | 133 | 会话事件流（逐事件增量渲染） |
+| `utils/learningEvents.ts` | 207 | 步骤事件→消息流/时间线纯函数与标签 |
+
+**具体动作**：新增 `components/learning/*` 与 `utils/learningEvents.ts`；重写 `LearningSessionView.vue`（移除 `listSessions/startSession/intake` 调用与左栏会话列表/新建表单，移除全链路 `loadSessions`）；更新 `frontend/e2e/flows.spec.ts`：链路1 断言三区结构、主区单卡、默认仅靶图画布 Tab、切换「循环时间线」查看逐事件流、末尾切回靶图画布验证状态；链路3 回归三区结构 + 无新建表单/输入框 + 顶栏 6 个循环阶段与当前子模型，并切到时间线验证恢复事件流。
+
+**验收**：`npm run build` 通过；`npx playwright test` → 3 passed（任一时刻左主区 `.step-card` 仅 1 张；右栏可见 Tab 仅 1 个；三区结构、顶栏六阶段/当前子模型、无会话列表与新建表单均断言通过）。
+
+**成果**：知识渐构页三区布局落地，页面组件均 ≤300 行；下一步进入第 4 步「AI 诊学助手 → 知识渐构的通路」。
