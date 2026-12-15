@@ -22,9 +22,9 @@
             <div v-else class="text md" v-html="renderMarkdown(m.content)"></div>
           </template>
 
-          <!-- 路由决策卡片 -->
+          <!-- 路由决策卡片（info 走下方专用记忆流程引导卡片） -->
           <el-alert
-            v-if="m.routing"
+            v-if="m.routing && m.routing.label !== 'info'"
             :title="`路由：${m.routing.display || m.routing.label}（${m.routing.label}）`"
             :description="`置信度 ${m.routing.confidence}，执行模式 ${m.routing.execution_mode}｜${m.routing.reason}`"
             type="info"
@@ -32,6 +32,20 @@
             show-icon
             class="block"
           />
+
+          <!-- H1 判别：路由 label=info → 「这是信息，走记忆流程」引导卡片（不渲染靶图） -->
+          <div v-if="m.routing?.label === 'info'" class="info-guide-card block">
+            <div class="info-guide-head">
+              <span class="info-badge">信息</span>
+              <b>这是信息，走记忆流程</b>
+            </div>
+            <p class="info-guide-lead">
+              《学习观》：<strong>记忆</strong>的对象是信息，<strong>学习</strong>的对象是知识。
+              这条内容属于信息（记住即可），不需要渐构靶图，也不适用「泛化到未见情况」的学习验证。
+            </p>
+            <p v-if="m.guidance?.message" class="info-guide-msg">{{ m.guidance.message }}</p>
+            <p v-if="m.routing?.reason" class="info-guide-meta">路由依据：{{ m.routing.reason }}</p>
+          </div>
 
           <!-- 全链路三步计划 -->
           <el-card v-if="m.plan" class="block" shadow="never">
@@ -65,9 +79,9 @@
             <pre class="json">{{ formatResult(m.result) }}</pre>
           </el-card>
 
-          <!-- 引导消息 -->
+          <!-- 引导消息（info 已由上方记忆流程引导卡片展示） -->
           <el-alert
-            v-if="m.guidance"
+            v-if="m.guidance && m.routing?.label !== 'info'"
             :title="m.guidance.message"
             :description="m.guidance.action_label ? `建议动作：${m.guidance.action_label}（${m.guidance.action_url || '本页' }）` : ''"
             type="warning"
@@ -299,6 +313,44 @@ async function onSend() {
 }
 .block {
   margin-top: 8px;
+}
+.info-guide-card {
+  border: 1px solid #f3d19e;
+  border-left: 4px solid #e6a23c;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fdf6ec;
+  line-height: 1.65;
+}
+.info-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: #b88230;
+}
+.info-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #e6a23c;
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+.info-guide-lead {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #303133;
+}
+.info-guide-msg {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: #606266;
+}
+.info-guide-meta {
+  margin: 0;
+  font-size: 12px;
+  color: #909399;
 }
 .plan-step {
   display: flex;

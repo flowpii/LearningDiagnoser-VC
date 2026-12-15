@@ -231,7 +231,7 @@
                 <div v-for="item in pendingItems" :key="item.submodel_id" class="verify-item">
                   <p>
                     <el-tag size="small" :type="item.kind === 'learn' ? 'success' : 'warning'">
-                      {{ item.kind === 'learn' ? '学习验证（泛化未见）' : '记忆验证（重现已见）' }}
+                      {{ item.kind === 'learn' ? '学习所验证的能力（泛化未见）' : '记忆所验证的能力（重现已见）' }}
                     </el-tag>
                     <b>{{ item.submodel_name || item.submodel_id }}</b>：{{ item.question }}
                   </p>
