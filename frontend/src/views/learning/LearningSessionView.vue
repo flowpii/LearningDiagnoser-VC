@@ -9,7 +9,7 @@
 
     <el-row :gutter="16">
       <!-- 左：会话列表 + 新建 -->
-      <el-col :span="7">
+      <el-col :span="5">
         <el-card class="block" shadow="never">
           <template #header>
             <div class="card-head">
@@ -72,8 +72,8 @@
         </el-card>
       </el-col>
 
-      <!-- 右：循环主体 -->
-      <el-col :span="17">
+      <!-- 中：循环主体 -->
+      <el-col :span="10">
         <el-empty v-if="!session" description="选择左侧会话，或开始一个新的学习会话" />
 
         <template v-else>
@@ -108,7 +108,7 @@
             <div v-if="stage === 'describe'">
               <p class="muted">
                 描述知识：Architect 把知识点拆成三件套渐构靶图。产物只是<strong>初稿脚手架</strong>，
-                三个表述之后由你在靶图工作台自己总结。
+                三个表述之后由你在右侧靶图画布自己总结。
               </p>
               <el-button type="primary" :loading="stepping" @click="runStep()">
                 执行「描述知识」（拆解初稿靶图）
@@ -348,6 +348,26 @@
           </el-card>
         </template>
       </el-col>
+
+      <!-- 右：渐构靶图画布（常驻嵌入，状态驱动） -->
+      <el-col :span="9">
+        <el-card class="block canvas-card" shadow="never">
+          <template #header>
+            <div class="card-head">
+              <span>渐构靶图画布</span>
+              <span class="muted">上层概念+规律 · 下层常量+推测</span>
+            </div>
+          </template>
+          <TargetGraphCanvas
+            :graph="session?.graph || null"
+            :knowledge="session?.knowledge || ''"
+            :session="session"
+            :materials="session?.materials || []"
+            @saved="onCanvasSaved"
+            @select="onCanvasSelect"
+          />
+        </el-card>
+      </el-col>
     </el-row>
   </div>
 </template>
@@ -357,6 +377,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import JianggouList from '../../components/JianggouList.vue'
+import TargetGraphCanvas from '../../components/TargetGraphCanvas.vue'
 import { getSession, intake, listSessions, startSession, stepSession } from '../../api/learning'
 import { materialToJianggou, materialsBySubmodel, materialsToJianggou } from '../../utils/jianggou'
 
@@ -468,6 +489,14 @@ function applyResponse(res: any) {
   stage.value = res.stage || res.session?.stage || ''
   currentSubmodelId.value = res.current_submodel_id || res.session?.current_submodel_id || ''
   round.value = res.round || res.session?.round || 1
+}
+
+function onCanvasSaved(_payload: { submodelId: string; item: any }) {
+  // 画布内已就地更新学习者表述；这里保留事件入口不影响当前会话状态
+}
+
+function onCanvasSelect(_sid: string) {
+  // 由画布内部高亮当前子模型；父层保留事件入口
 }
 
 function clearAnswers() {
