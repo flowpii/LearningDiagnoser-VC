@@ -758,6 +758,30 @@ cd frontend && npm run dev -- --host 127.0.0.1        # http://127.0.0.1:3000
 python scripts/verify_frontend.py                     # 7 项全 PASS
 ```
 
+---
+
+# 阶段 G：联调缺陷修复（知识点清洗 / concept_only 一致性 / 降级后复检）
+
+#d 阶段总述
+
+**观点**：修掉前后端联调实际跑出的三处缺陷：① 用户口语「我想学求导法则」被当成整句知识点落库与入 prompt；② Architect 把知识点判为 concept_only 却产出带 deps/错误 entry-exit 的靶图，修复两轮仍不通过 R1；③ 降级后未重跑校验，落库的 rule_issues 仍指向降级前的图。
+
+**理由**：第一处污染 knowledge 入参与展示；第二处直接导致 target_graph_status=degraded → fully_valid 永远为 false；第三处让降级后已合法的图仍带着 2 条过期 issue，误导排查。
+
+**例证**：run_id=3b2bbbfa-0259-4bbe-a9d4-d90ad3c36824：knowledge=「我想学求导法则」、target_graphs.rule_issues 写 concept_only_has_deps + entry_exit_mismatch（提到 sm1..sm6），而实际降级后的 graph 只有 sm1、deps=[]、entry=exit=[sm1]。
+
+**落点**：以下按节点复述，收尾给 G 阶段台账与已知缺口。
+
+## 节点 G1 · 知识点清洗（extract_knowledge）
+
+**节点目标**：在进入 Architect/pipeline 前把用户口语中的请求前缀与标点清洗掉，拿到知识点本体；避免 knowledge 落库与 prompt 入参被「我想学」污染。
+
+**实现思路**：新建纯函数 `backend/core/knowledge.py::extract_knowledge`：去首尾空白与句尾标点 → 去外层引号 → 按长前缀优先剥一层请求前缀（我想学/我想学习一下/帮我学/怎么学/请问等）→ 去前缀后「一下」→ 再去首尾标点与引号；清洗后为空（如只说「我想学」）回退原句保证非空。接线两处：orchestrator `_pipeline_events` 统一清洗（覆盖 `/chat/stream` 全链路与 `/pipeline/run`）；统一入口 `_stream_pipeline` / `_stream_build_graph` 显式清洗后传参（build_graph 不经 orchestrator）。
+
+**具体动作**：新建 `backend/core/knowledge.py`、`tests/test_knowledge.py`（15 条：12 条参数化清洗用例 + 全链路入参/结果清洗 + build_graph 与 pipeline 两条 SSE 分支入参清洗）；修改 `backend/core/orchestrator.py`、`backend/api/v1/unified_chat.py`。
+
+**成果**：`extract_knowledge(「我想学求导法则」) == 「求导法则」`；相关测试 31 passed（knowledge + orchestrator + unified_chat_stream）。
+
 
 
 

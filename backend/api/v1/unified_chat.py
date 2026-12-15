@@ -22,6 +22,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from backend.agents.architect.graph import run_architect
 from backend.agents.chat_memory.graph import load_chat_history, record_chat_turn
+from backend.core.knowledge import extract_knowledge
 from backend.core.llm_factory import get_llm
 from backend.core.logger import get_logger
 from backend.core.memory import build_thread_id, msg_text
@@ -412,8 +413,9 @@ async def _stream_pipeline(
         }
     )
     result: dict[str, Any] | None = None
+    knowledge = extract_knowledge(req.message)
     try:
-        async for kind, payload in iter_pipeline(req.message):
+        async for kind, payload in iter_pipeline(knowledge):
             if kind == "progress":
                 yield _sse(
                     {
@@ -464,9 +466,10 @@ async def _stream_build_graph(
         }
     )
     try:
-        arch = await run_architect(req.message)
+        knowledge = extract_knowledge(req.message)
+        arch = await run_architect(knowledge)
         payload = {
-            "knowledge": req.message,
+            "knowledge": knowledge,
             "mode": "build_graph",
             "status": arch.get("status"),
             "target_graph": arch.get("graph"),

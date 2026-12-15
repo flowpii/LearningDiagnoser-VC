@@ -14,6 +14,7 @@ from backend.agents.architect.graph import run_architect
 from backend.agents.critic.graph import run_critic
 from backend.agents.material_smith.graph import run_material_smith
 from backend.core.exceptions import InvalidInputError
+from backend.core.knowledge import extract_knowledge
 from backend.core.llm_factory import get_structured_llm
 from backend.core.logger import get_logger
 from backend.core.retry import with_retry
@@ -78,7 +79,7 @@ async def _pipeline_events(
         raise InvalidInputError("knowledge 不能为空", agent_type="orchestrator")
 
     started = time.monotonic()
-    knowledge = knowledge.strip()
+    knowledge = extract_knowledge(knowledge)
     _architect = architect_fn or run_architect
     _smith = material_smith_fn or run_material_smith
     _critic = critic_fn or run_critic
