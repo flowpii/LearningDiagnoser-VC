@@ -30,7 +30,12 @@ MAX_REWRITES = 2
 
 
 class MaterialOutput(BaseModel):
-    """LLM 结构化输出：只描述材料内容，元数据由代码补齐。"""
+    """LLM 结构化输出：只描述材料内容，元数据由代码补齐。
+
+    verify 验证材料在「制定材料」阶段就要有针对性地设计，除 question 正文外
+    还需给出 expected_answer（参考答案要点）、reasoning（推测过程要点）、
+    kind（learn / memory，默认 learn；禁止只能复述定义的记忆题）。
+    """
 
     title: str
     content: str
@@ -38,6 +43,9 @@ class MaterialOutput(BaseModel):
     causal: dict[str, str] | None = None
     variables: list[str] = []
     relation_type: str | None = None
+    expected_answer: str = ""
+    reasoning: str = ""
+    kind: str | None = None
 
 
 def min_count(material_type: str) -> int:
@@ -84,6 +92,9 @@ def _material_dict(
         raise AgentExecutionError(
             f"模型输出无法解析为材料：{type(out).__name__}", agent_type="material_smith"
         )
+    kind = str(data.get("kind") or "learn").strip().lower()
+    if kind not in ("learn", "memory"):
+        kind = "learn"
     return {
         "material_id": slot["material_id"],
         "submodel_id": slot["submodel_id"],
@@ -94,6 +105,10 @@ def _material_dict(
         "causal": data.get("causal"),
         "variables": data.get("variables") or [],
         "relation_type": data.get("relation_type"),
+        # 仅 verify 材料携带验证要素（与 Examiner 共用，保证验证材料在制定材料阶段就设计好）
+        "expected_answer": str(data.get("expected_answer") or ""),
+        "reasoning": str(data.get("reasoning") or ""),
+        "kind": kind if slot["type"] == VERIFY else None,
         "source": "generated",
         "warnings": [],
     }
@@ -222,6 +237,9 @@ def template_fallback(graph: dict[str, Any], slot: dict[str, Any]) -> dict[str, 
         "causal": causal,
         "variables": variables,
         "relation_type": rt if mtype == "relation" else None,
+        "expected_answer": f"能在未见情境中按 {concept} 的判据完成判别并写出推测过程" if mtype == "verify" else "",
+        "reasoning": "按输入内涵 / 输出内涵 / 映射规律写出具体推测过程" if mtype == "verify" else "",
+        "kind": "learn" if mtype == "verify" else None,
         "source": "template",
         "warnings": [],
     }

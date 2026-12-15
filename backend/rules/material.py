@@ -19,3 +19,7 @@ class Material:
     # 只有 factor / relation 材料会用到；缺了它们，M6 与 M7 拿不到材料侧声明
     variables: list[str] = field(default_factory=list)
     relation_type: str | None = None
+    # 仅 verify 验证材料使用：与 Examiner 共用，在「制定材料」阶段就设计好验证要素
+    expected_answer: str = ""
+    reasoning: str = ""
+    kind: str | None = None

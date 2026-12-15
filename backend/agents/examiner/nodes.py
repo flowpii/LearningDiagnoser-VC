@@ -99,51 +99,95 @@ def template_item(sid: str, name: str) -> dict[str, Any]:
     }
 
 
+def _verify_materials_by_sid(materials: Any) -> dict[str, dict[str, Any]]:
+    """从已有材料中取「制定材料」阶段设计好的 verify 材料（每个子模型取第一条）。"""
+    out: dict[str, dict[str, Any]] = {}
+    if not isinstance(materials, list):
+        return out
+    for m in materials:
+        if not isinstance(m, dict) or m.get("type") != "verify":
+            continue
+        sid = str(m.get("submodel_id") or "").strip()
+        content = str(m.get("content") or "").strip()
+        if sid and content and sid not in out:
+            out[sid] = m
+    return out
+
+
+def _item_from_verify_material(sid: str, name: str, material: dict[str, Any]) -> dict[str, Any]:
+    kind = str(material.get("kind") or "learn").strip().lower()
+    if kind not in ALLOWED_KINDS:
+        kind = "learn"
+    return {
+        "submodel_id": sid,
+        "submodel_name": name,
+        "question": str(material.get("content") or material.get("title") or "").strip(),
+        "expected_answer": str(material.get("expected_answer") or "").strip(),
+        "reasoning": str(material.get("reasoning") or "").strip(),
+        "kind": kind,
+        "source": "material_smith",
+    }
+
+
 async def generate_node(state: ExaminerState) -> dict[str, Any]:
-    """节点一：调用结构化 LLM 出题；按靶图子模型顺序整理，漏项用模板题补齐。"""
+    """节点一：为每个子模型出验证题。
+
+    验证材料在「制定材料」阶段已由 MaterialSmith 的 verify 槽位针对性设计好，
+    Examiner 优先直接承接这些 verify 材料（不重复出题）；只为缺失 verify 材料的
+    子模型调用 LLM 补题，漏项用模板题补齐。
+    """
     graph = state["graph"]
-    llm = state.get("llm") or get_structured_llm("examiner", VerificationGenerateOutput)
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": build_user_prompt(graph, state.get("materials") or []),
-        },
+    verify_by_sid = _verify_materials_by_sid(state.get("materials") or [])
+    subs = [
+        s
+        for s in graph.get("submodels") or []
+        if isinstance(s, dict) and s.get("id")
     ]
-    out = await llm.ainvoke(messages)
-    data = _to_dict(out)
+    missing = [s for s in subs if str(s["id"]) not in verify_by_sid]
 
     by_sid: dict[str, dict[str, Any]] = {}
-    raw_items = data.get("items") if isinstance(data.get("items"), list) else []
-    for raw in raw_items:
-        if hasattr(raw, "model_dump") and not isinstance(raw, dict):
-            raw = raw.model_dump()
-        if not isinstance(raw, dict):
-            continue
-        sid = str(raw.get("submodel_id") or "").strip()
-        if not sid or sid in by_sid:
-            continue  # 每个子模型取第一题
-        kind = str(raw.get("kind") or "learn").strip().lower()
-        if kind not in ALLOWED_KINDS:
-            kind = "learn"
-        question = str(raw.get("question") or "").strip()
-        if not question:
-            continue
-        by_sid[sid] = {
-            "submodel_id": sid,
-            "question": question,
-            "expected_answer": str(raw.get("expected_answer") or "").strip(),
-            "reasoning": str(raw.get("reasoning") or "").strip(),
-            "kind": kind,
-        }
+    if missing:
+        llm = state.get("llm") or get_structured_llm("examiner", VerificationGenerateOutput)
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": build_user_prompt(graph, state.get("materials") or []),
+            },
+        ]
+        out = await llm.ainvoke(messages)
+        data = _to_dict(out)
+
+        raw_items = data.get("items") if isinstance(data.get("items"), list) else []
+        for raw in raw_items:
+            if hasattr(raw, "model_dump") and not isinstance(raw, dict):
+                raw = raw.model_dump()
+            if not isinstance(raw, dict):
+                continue
+            sid = str(raw.get("submodel_id") or "").strip()
+            if not sid or sid in by_sid:
+                continue  # 每个子模型取第一题
+            kind = str(raw.get("kind") or "learn").strip().lower()
+            if kind not in ALLOWED_KINDS:
+                kind = "learn"
+            question = str(raw.get("question") or "").strip()
+            if not question:
+                continue
+            by_sid[sid] = {
+                "submodel_id": sid,
+                "question": question,
+                "expected_answer": str(raw.get("expected_answer") or "").strip(),
+                "reasoning": str(raw.get("reasoning") or "").strip(),
+                "kind": kind,
+            }
 
     items: list[dict[str, Any]] = []
-    for sub in graph.get("submodels") or []:
-        if not isinstance(sub, dict) or not sub.get("id"):
-            continue
+    for sub in subs:
         sid = str(sub["id"])
         name = str(sub.get("name") or sid)
-        if sid in by_sid:
+        if sid in verify_by_sid:
+            items.append(_item_from_verify_material(sid, name, verify_by_sid[sid]))
+        elif sid in by_sid:
             items.append({**by_sid[sid], "submodel_name": name})
         else:
             items.append(template_item(sid, name))

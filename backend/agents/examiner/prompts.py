@@ -19,6 +19,7 @@ SYSTEM_PROMPT = """你是学诊 LearningDiagnoser 的「验证」Agent（Examine
 - learn 题：给一个材料中没有的新情境 / 新输入，要求推测输出（判别题要求判断属什么概念与为什么；联结题要求推测方向或量级并写出推测过程）；
 - 禁止出「请复述定义」「关系类型叫什么」这类记忆题；若确属只能重现已见内容的题，kind 才写 memory（应尽量避免）；
 - 每道题给出 question、expected_answer（参考答案要点）、reasoning（推测过程要点）、kind（learn / memory）。
+- 若【已有学习材料】里已包含 verify 类型的验证材料（制定材料阶段设计），该子模型的题已确定，无需重复出题；只为没有 verify 材料的子模型补题，并按 verify 材料里给出的要点保留 expected_answer / reasoning / kind。
 
 items 为数组，每项 {submodel_id, question, expected_answer, reasoning, kind}。"""
 

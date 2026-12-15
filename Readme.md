@@ -850,6 +850,16 @@ python -m pytest -q                                   # 202 passed
 
 **成果**：路由层新增知识/信息前置判别；测试 24 条通过（h1 + route + stream）。
 
+## 节点 H2 · 验证材料在制定材料阶段前置设计并与 Examiner 打通
+
+**节点目标**：按第 34 章「验证材料是在制定材料环节中根据学习者的学习状态有针对性地设计的」，让 MaterialSmith 的 `verify` 材料就携带验证要素，Examiner 优先承接它们而不是在验证阶段另起一套题。
+
+**实现思路**：MaterialSmith `MaterialOutput` 新增 `expected_answer / reasoning / kind`（默认 learn，仅 verify 材料落盘 `kind` 与验证要素，模板兜底同步补齐）；prompt 第 7 条要求 verify 在制定材料阶段设计未见情境题并给出答案要点/推测过程/kind。Examiner `generate_node` 先取 `materials` 中 `type=verify` 的材料按子模型建题（`source=material_smith`，不调 LLM）；仅为缺失 verify 材料的子模型调 LLM 补题，漏项模板题补齐；prompt 同步告知优先承接 verify 材料。
+
+**具体动作**：修改 `backend/agents/material_smith/{nodes,prompts}.py`、`backend/rules/material.py`、`backend/agents/examiner/{nodes,prompts}.py`；新增 `tests/test_h2_verify_materials.py` 4 条（verify 字段保留、模板兜底字段、全子模型有 verify 时零 LLM 调用、部分缺失时只补缺失子模型）。
+
+**成果**：`h2 + material_smith + examiner + rules` 共 26 passed；验证材料与 Examiner 打通。
+
 
 
 

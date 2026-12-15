@@ -14,7 +14,9 @@ SYSTEM_PROMPT = """你是学习诊断系统的学习材料生成器。按给定�
 5. factor 因素材料：variables 必须是子模型 mediators 的子集。
 6. relation 关系材料：relation_type 必须与子模型的 relation_type 一致；content 必须写出该关系的方向/类型关键词
    （恒定/正相关/负相关/线性/非线性/正比/反比 之一）。
-7. verify 验证材料：面向「未见情况」的迁移检验题，不要与已有材料句子重复。
+7. verify 验证材料：在「制定材料」阶段就针对该子模型设计学习验证（未见情况）——
+   content 为未见情境题（不要与已有材料句子重复）；必须给 expected_answer（参考答案要点）、
+   reasoning（推测过程要点）、kind（learn/memory，默认 learn；禁止只能复述定义的记忆题）。
 8. title 简短；content 具体可读，不要写空话。"""
 
 
