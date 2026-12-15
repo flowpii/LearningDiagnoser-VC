@@ -539,6 +539,30 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/hist
 # 多轮：POST /api/v1/chat/stream 同一 session_id 连发两轮，第 2 轮 SSE 首事件为 history
 ```
 
+---
+
+# 阶段 E：MCP 工具层与可观测性（课件 5.10 + Langfuse 指南学诊版）
+
+#d 阶段总述
+
+**观点**：给学诊装上「对外接口层 + 对内观测层」：MCP 工具层把靶图检索与 R0–R7 / M1–M8 规则闸以标准 MCP 协议暴露（挂载进 FastAPI 主进程，不另起进程）；Langfuse 可观测层按配置驱动接入，未启用时零开销 Noop，启用后每轮 /chat/stream 一条 trace（含路由/链路 span 与 fully_valid score）。
+
+**理由**：课件 5.10 的 MCP 让「工具实现一次，所有 Client 通用」——学诊里天然适合做 MCP 工具的两件事：① 检索已生成的靶图（对应课件的知识库 MCP，Milvus → 学诊是 PostgreSQL target_graphs）；② 纯函数规则闸校验（R0–R7 / M1–M8 零 Token 可离线复算，教师端/外部 Agent 可拿任意靶图 JSON 来校验）。可观测性解决「Token 不透明 / 问题难定位」：学诊链路是三 Agent 串联 + 意图路由，出问题必须能按 session 回看每一段。
+
+**例证**：拆三节点：E1 MCP 工具层（两 Server + Client）→ E2 FastAPI 主进程挂载（lifespan 驱动 session manager + 集成测试）→ E3 Langfuse 可观测层（observability.py + 配置 + /chat/stream 接入）；每节点写 Readme 并单独 commit。
+
+**落点**：以下按节点复述，收尾给 E 阶段台账与已知缺口。
+
+## 节点 E1 · MCP 工具层（两 Server + 通用 Client）
+
+**节点目标**：按课件 5.10 的模式实现学诊 MCP 工具层：靶图检索 MCP Server（search_target_graphs）、规则校验 MCP Server（validate_target_graph / validate_materials）、通用 JSON-RPC MCP Client（call_mcp_tool / list_mcp_tools）。
+
+**实现思路**：FastMCP(stateless_http=True, json_response=True) 让每次 POST 自包含（无需 initialize 握手）；靶图检索查 PostgreSQL target_graphs（ILIKE 关键词 + tenant_id 隔离 + top_k 上限 20，JSONB graph 统一转 dict）；规则校验直接包 backend/rules 的 validate_target_graph / validate_materials（dict 入参天然支持，Issue dataclass → asdict 成 {valid, issue_count, issues}）；Client 走 JSON-RPC 2.0 tools/call，Accept: application/json、trust_env=False 绕代理，解析时遍历全部 content 条目（兼容 FastMCP 不同版本对 list 的序列化），单个 dict 解包返回本体，错误信封抛 ValueError；两个 Server 各自带独立运行入口（默认 8001/8002 端口）。
+
+**具体动作**：新建 backend/mcp/{__init__, graph_search_server, rule_check_server, client}.py；requirements.txt 锁 mcp==1.26.0；新建 tests/test_mcp_tools.py 11 条（靶图校验合法/非法、材料校验缺 M1、检索命中/未命中、Client 单 dict 解包、JSON list 文本、多 TextContent、错误信封、空 content、tools/list）。
+
+**成果**：pytest +11，累计 129 passed——MCP 工具函数离线可用（真实 DB 检索 target_graphs、规则闸复算）；Client 解析四类 JSON-RPC 响应形态经 MockTransport 验证。
+
 
 
 
