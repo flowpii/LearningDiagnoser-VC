@@ -498,5 +498,47 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/stre
 
 **成果**：pytest +5，累计 108 passed——旧库自动补建两表；一轮对话 = 2 条 chat_messages + chat_sessions.turn_count+1；摘要 UPSERT 幂等。
 
+## 节点 D3 · Checkpointer 会话记忆图 + 统一入口接入 + 历史查询接口
+
+**节点目标**：把 D1 的 Checkpointer/窗口/摘要底座与 D2 的持久化表接进统一入口：新建 LangGraph 会话记忆图（绑定 chat 专属 MemorySaver）、/chat/stream 每轮读写会话记忆、新增 GET /api/v1/chat/history/{session_id}。
+
+**实现思路**：照课件 5.15 的 `compile(checkpointer=...)` 模式建「会话记忆图」：State 的 messages 用 `add_messages` reducer（同 thread_id 跨轮自动累加）；图两节点 `load_memory`（滑动窗口裁剪 + 重算轮数 + 判定是否触发摘要压缩）→ `save_memory`（到 10 轮压缩点调 LLM 生成摘要并 UPSERT 到 chat_sessions）；`record_chat_turn` 走 `graph.ainvoke(state, config=build_config(user_id, session_id))` 把本轮 user/assistant 消息写进对应 thread，`load_chat_history` 先 `aget_state` 读 Checkpointer（窗口裁剪），进程重启后回退 DB chat_messages + chat_sessions.summary。统一入口接入：进入流时读历史→有历史推 `history` 事件并把摘要+最近对话拼进路由 prompt（理解「那它呢」指代）；结束前调 `_record_turn` 双写（DB chat_messages/chat_sessions + Checkpointer 图）；新增 GET /chat/history/{session_id}（JWT）。
+
+**踩坑与修正**：实测发现 FastAPI 的 `yield` 依赖（get_db）在 streaming 响应开始前就已 commit/close，SSE 流内用注入 session 的写入不会落库（turn_saved 日志出现在 commit 之后）——流内 DB 写入一律改独立短事务 `AsyncSessionLocal() + commit`；该修法同时覆盖 `save_pipeline_result` 的流内落库。
+
+**具体动作**：新建 backend/agents/chat_memory/{__init__,state,nodes,graph}.py（ChatMemoryState + load_memory_node/save_memory_node + build_chat_memory_graph/CHAT_MEMORY_GRAPH + record_chat_turn/load_chat_history）；改 backend/api/v1/unified_chat.py（`_build_route_prompt` 注入历史；`_load_history`/`_record_turn`/`_pipeline_summary`/`_graph_summary`；`_stream_pipeline`/`_stream_build_graph` 收集本轮 assistant 摘要；`history` SSE 事件；记录前置拦截/引导/澄清轮次；新增 GET /history/{session_id}；流内 DB 写入改独立事务）；旧测试适配（test_unified_chat_stream / test_integration_chat 加 fake 记忆 fixture；fake route 接收 history）；新建 tests/test_chat_memory.py 6 条（图节点 / 两轮累加与读回 / thread 隔离 / 窗口裁剪 / 第 10 轮触发摘要并 UPSERT chat_sessions / Checkpointer 空时回退 DB）、tests/test_unified_chat_history.py 3 条（多轮 SSE 含 history 事件+路由上下文+历史接口 / 前置拦截轮次入库 / 历史接口挂载且需鉴权）；tests/test_unified_chat_route.py 加 1 条（_build_route_prompt 带/不带历史）。
+
+**成果**：pytest +10，累计 118 passed——第 1 轮无 history 事件、第 2 轮起推 history（turn_count + recent）+ 路由收到上下文；GET /api/v1/chat/history/{session_id} 返回持久化消息按 user→assistant 正序；第 10 轮触发摘要压缩并 UPSERT chat_sessions.summary；Checkpointer 为空时自动回退 DB 历史。
+
+## D 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 118 passed（阶段 C 96 → D 阶段 +22：D1 7 + D2 5 + D3 10） |
+| 记忆底座 | backend/core/memory.py：get_memory_saver / build_thread_id(user_{uid}_session_{sid}) / build_config / trim_messages_to_window / should_trigger_summary / compress_to_summary（LLMFactory summarize 路由） |
+| 对话历史表 | chat_sessions（thread_id UNIQUE / summary / turn_count / last_label）+ chat_messages（role / content / label / metadata）进 init_db.sql + 4 条幂等迁移 |
+| 历史 store | backend/db/chat_store.py：save_chat_turn（2 消息 + 会话 UPSERT）/ save_chat_summary / list_chat_messages / get_chat_session |
+| Checkpointer 记忆图 | backend/agents/chat_memory/：ChatMemoryState(add_messages) → load_memory → save_memory，compile(checkpointer=get_memory_saver("chat")) |
+| 统一入口接入 | /api/v1/chat/stream：history 事件 + 路由 prompt 注入上下文 + 每轮 _record_turn 双写（DB + 记忆图，前置拦截/引导/澄清也记） |
+| 历史查询 | GET /api/v1/chat/history/{session_id}（JWT，返回 messages/turn_count/summary/last_label） |
+| 双写落库 | SSE 流内 DB 写入改独立短事务（AsyncSessionLocal + commit），修掉 yield 依赖在流开始前关闭导致的未提交 |
+| Git 提交 | 基线 86e0a82（B/C）、D1 1629692、D2 db17b26、D3 本次提交 |
+
+#d 阶段 D 已知缺口（不粉饰）
+
+1. **真实 DeepSeek 联调未在本轮跑**：摘要压缩的 LLM 调用用 Fake 验证；真实摘要质量需 DEEPSEEK_API_KEY 真跑 10 轮对话取证。
+2. **Checkpointer 仅进程内 MemorySaver**：服务重启后热状态丢失，靠 DB chat_messages/chat_sessions 回退（已测）；跨实例部署需换 AsyncPostgresSaver。
+3. **get_db 的 streaming 语义限制**：SSE 流内不能用 Depends(get_db) 注入的 session 写入——已改为独立短事务；其他新增流式接口需沿用此约定。
+4. **MCP 工具层、Langfuse 监控未实现**：课件其余扩展仍记入后续节点。
+
+#e 阶段 D 复跑命令
+
+```
+python -m pytest -q                             # 118 passed
+python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/history/{session_id}
+# 多轮：POST /api/v1/chat/stream 同一 session_id 连发两轮，第 2 轮 SSE 首事件为 history
+```
+
+
 
 

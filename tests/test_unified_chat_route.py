@@ -2,6 +2,7 @@
 # 统一入口路由层（C1）离线验证：前置拦截五类 + 精确匹配不等于包含 + LLM 路由降级。
 from backend.api.v1.unified_chat import (
     _LABEL_TO_MODE,
+    _build_route_prompt,
     _extract_json,
     _llm_route,
     _pre_filter,
@@ -111,3 +112,24 @@ def test_label_to_mode_mapping():
         "review": "guidance",
         "clarify": "clarify",
     }
+
+
+def test_build_route_prompt_with_history():
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    base = _build_route_prompt("只拆靶图")
+    assert "用户输入：只拆靶图" in base
+    assert "会话历史" not in base
+
+    hist = {
+        "summary": "用户想学向量召回",
+        "messages": [
+            HumanMessage(content="什么是向量召回"),
+            AIMessage(content="已拆解靶图"),
+        ],
+    }
+    prompt = _build_route_prompt("那它的负例材料呢", hist)
+    assert "会话历史" in prompt
+    assert "摘要：用户想学向量召回" in prompt
+    assert "用户：什么是向量召回" in prompt
+    assert "助手：已拆解靶图" in prompt

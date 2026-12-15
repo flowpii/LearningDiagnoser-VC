@@ -12,6 +12,25 @@ from backend.main import app
 
 
 @pytest.fixture(autouse=True)
+def _fake_chat_memory(monkeypatch):
+    """多轮记忆调用 fake 化：本文件聚焦路由挂载/CORS/JWT，不写真实对话历史。"""
+    from backend.api.v1 import unified_chat
+
+    async def _fake_load(user_id, session_id, *, window_size=10, db=None):
+        return {"messages": [], "summary": "", "turn_count": 0}
+
+    async def _fake_record(user_id, session_id, user_message, assistant_message, **kwargs):
+        return {"turn_count": 1, "summary": "", "should_summarize": False}
+
+    async def _fake_save(db, **kwargs):
+        return 1
+
+    monkeypatch.setattr(unified_chat, "load_chat_history", _fake_load)
+    monkeypatch.setattr(unified_chat, "record_chat_turn", _fake_record)
+    monkeypatch.setattr(unified_chat, "save_chat_turn", _fake_save)
+
+
+@pytest.fixture(autouse=True)
 def _reset_sse_app_status():
     AppStatus.should_exit = False
     AppStatus.should_exit_event = None

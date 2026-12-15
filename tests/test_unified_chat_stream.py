@@ -27,6 +27,24 @@ _FAKE_RESULT = {
 
 
 @pytest.fixture(autouse=True)
+def _fake_chat_memory(monkeypatch):
+    """多轮记忆调用 fake 化：本文件保持离线/无 DB 写入（多轮真实链路见 test_unified_chat_history.py）。"""
+
+    async def _fake_load(user_id, session_id, *, window_size=10, db=None):
+        return {"messages": [], "summary": "", "turn_count": 0}
+
+    async def _fake_record(user_id, session_id, user_message, assistant_message, **kwargs):
+        return {"turn_count": 1, "summary": "", "should_summarize": False}
+
+    async def _fake_save(db, **kwargs):
+        return 1
+
+    monkeypatch.setattr(unified_chat, "load_chat_history", _fake_load)
+    monkeypatch.setattr(unified_chat, "record_chat_turn", _fake_record)
+    monkeypatch.setattr(unified_chat, "save_chat_turn", _fake_save)
+
+
+@pytest.fixture(autouse=True)
 def _reset_sse_app_status():
     """sse-starlette 的 AppStatus.should_exit_event 是跨测试共用的 anyio.Event，
     会在首个测试的事件循环里创建；pytest-asyncio 每测试一个 loop，必须重置。"""
@@ -75,7 +93,7 @@ async def _collect(app, payload):
 def _route(label: str):
     from backend.api.v1.unified_chat import _LABEL_TO_MODE, _RouteResult
 
-    async def _fake_route(message, *, llm=None):
+    async def _fake_route(message, *, llm=None, history=None):
         return _RouteResult(
             label=label,
             execution_mode=_LABEL_TO_MODE[label],
@@ -87,7 +105,7 @@ def _route(label: str):
 
 
 async def test_pre_filter_branch_zero_llm(app, monkeypatch):
-    async def _boom(message, *, llm=None):
+    async def _boom(message, *, llm=None, history=None):
         raise AssertionError("前置拦截命中时不应调用 LLM 路由")
 
     monkeypatch.setattr(unified_chat, "_llm_route", _boom)

@@ -15,16 +15,20 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from backend.agents.architect.graph import run_architect
+from backend.agents.chat_memory.graph import load_chat_history, record_chat_turn
 from backend.core.llm_factory import get_llm
 from backend.core.logger import get_logger
+from backend.core.memory import build_thread_id, msg_text
 from backend.core.orchestrator import iter_pipeline
+from backend.db.chat_store import get_chat_session, list_chat_messages, save_chat_turn
 from backend.db.pipeline_store import save_pipeline_result
-from backend.dependencies import get_current_user, get_db
+from backend.dependencies import AsyncSessionLocal, get_current_user, get_db
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -203,13 +207,40 @@ def _extract_json(raw: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-async def _llm_route(message: str, *, llm: Any = None) -> _RouteResult:
+def _build_route_prompt(message: str, history: dict[str, Any] | None = None) -> str:
+    """拼路由 prompt：有历史会话时附摘要 + 最近对话片段，帮助理解「那它呢」类指代。"""
+    base = _ROUTE_PROMPT.format(message=message)
+    if not history:
+        return base
+    parts: list[str] = []
+    summary = str(history.get("summary") or "").strip()
+    if summary:
+        parts.append(f"摘要：{summary}")
+    recent = list(history.get("messages") or [])
+    if recent:
+        parts.append(
+            "\n".join(
+                f"{'用户' if isinstance(m, HumanMessage) else '助手'}：{msg_text(m)[:120]}"
+                for m in recent[-4:]
+            )
+        )
+    if not parts:
+        return base
+    return base + "\n\n【会话历史（供理解指代，不要照抄）】\n" + "\n".join(parts)
+
+
+async def _llm_route(
+    message: str,
+    *,
+    llm: Any = None,
+    history: dict[str, Any] | None = None,
+) -> _RouteResult:
     """LLM 跨 Agent 意图路由：异常或非法 label 一律降级 full_pipeline，不阻断 SSE 流。"""
     label = "full_pipeline"
     reason = "路由判断异常，默认转入学诊全链路"
     try:
         _llm = llm if llm is not None else get_llm("intent", temperature=0)
-        resp = await _llm.ainvoke(_ROUTE_PROMPT.format(message=message))
+        resp = await _llm.ainvoke(_build_route_prompt(message, history))
         raw = getattr(resp, "content", None)
         if raw is None:
             raw = getattr(resp, "text", None)
@@ -283,8 +314,93 @@ _PROGRESS_LABELS = {
 }
 
 
-async def _stream_pipeline(req: UnifiedChatRequest, current_user: dict, db: Any):
-    """full_pipeline 分支：先推计划，再流式跑三段链路（progress → result），落库后结束。"""
+# ── D3：多轮记忆与对话历史辅助 ──────────────────────
+def _pipeline_summary(result: dict[str, Any]) -> str:
+    """把全链路结果压缩成一句话，作为 chat_messages 的 assistant 内容。"""
+    if result.get("status") == "failed":
+        return f"学诊链路失败：{result.get('error') or '靶图拆解失败'}"
+    critic = result.get("critic") or {}
+    return (
+        f"已完成学诊全链路「{result.get('knowledge', '')}」："
+        f"靶图 {result.get('target_graph_status', '')}；"
+        f"材料 {len(result.get('materials') or [])} 条"
+        f"（槽位 {result.get('slot_count', 0)}，降级 {result.get('degraded_count', 0)}）；"
+        f"语义评审 {'通过' if critic.get('passed') else '未通过'}；"
+        f"fully_valid={bool(result.get('fully_valid'))}"
+    )
+
+
+def _graph_summary(result: dict[str, Any]) -> str:
+    """build_graph 分支的一句话摘要。"""
+    return (
+        f"已拆解靶图「{result.get('knowledge', '')}」："
+        f"status={result.get('status')}，"
+        f"残留问题 {len(result.get('architect_issues') or [])} 条"
+    )
+
+
+async def _load_history(req: UnifiedChatRequest, current_user: dict) -> dict[str, Any]:
+    """读会话记忆（失败退化为无历史，不阻断 SSE 流）。
+
+    注意：SSE 流内的 DB 访问不能用 Depends(get_db) 注入的 session——
+    FastAPI 的 yield 依赖在 streaming 响应开始前就已 commit/close。
+    """
+    try:
+        return await load_chat_history(
+            str(current_user.get("user_id") or ""), req.session_id
+        )
+    except Exception as e:  # noqa: BLE001
+        logger.warning("unified_chat.load_history_failed", error=str(e))
+        return {"messages": [], "summary": "", "turn_count": 0}
+
+
+async def _record_turn(
+    current_user: dict,
+    req: UnifiedChatRequest,
+    *,
+    label: str,
+    assistant_message: str,
+) -> None:
+    """记录本轮对话：① DB 持久化（独立短事务 commit）② Checkpointer 会话记忆图。"""
+    user_id = str(current_user.get("user_id") or "")
+    tenant_id = current_user.get("tenant_id") or "tenant_default"
+    try:
+        async with AsyncSessionLocal() as s:
+            await save_chat_turn(
+                s,
+                thread_id=build_thread_id(user_id, req.session_id),
+                session_id=req.session_id,
+                user_message=req.message,
+                assistant_message=assistant_message,
+                tenant_id=tenant_id,
+                user_id=user_id or None,
+                label=label,
+            )
+            await s.commit()
+    except Exception as e:  # noqa: BLE001 - 落库失败不阻断 SSE 流
+        logger.warning("unified_chat.chat_turn_db_failed", error=str(e))
+    try:
+        await record_chat_turn(
+            user_id,
+            req.session_id,
+            req.message,
+            assistant_message,
+            label=label,
+            tenant_id=tenant_id,
+        )
+    except Exception as e:  # noqa: BLE001 - 记忆写入失败不阻断 SSE 流
+        logger.warning("unified_chat.chat_turn_memory_failed", error=str(e))
+
+
+async def _stream_pipeline(
+    req: UnifiedChatRequest,
+    current_user: dict,
+    turn: dict[str, str] | None = None,
+):
+    """full_pipeline 分支：先推计划，再流式跑三段链路（progress → result），落库后结束。
+
+    turn 为外层传入的可变 dict，分支把本轮 assistant 摘要写入 turn["summary"] 供记历史用。
+    """
     yield _sse(
         {
             "type": "pipeline_plan",
@@ -307,22 +423,33 @@ async def _stream_pipeline(req: UnifiedChatRequest, current_user: dict, db: Any)
             elif kind == "result":
                 result = payload
         if result is None:
+            if turn is not None:
+                turn["summary"] = "学诊链路异常结束，请稍后重试"
             yield _sse({"type": "error", "message": "学诊链路异常结束，请稍后重试"})
             return
-        ids = await save_pipeline_result(
-            db,
-            result,
-            created_by=current_user.get("user_id"),
-            tenant_id=current_user.get("tenant_id") or "tenant_default",
-        )
+        async with AsyncSessionLocal() as s:
+            ids = await save_pipeline_result(
+                s,
+                result,
+                created_by=current_user.get("user_id"),
+                tenant_id=current_user.get("tenant_id") or "tenant_default",
+            )
+            await s.commit()
         result = {**result, **ids}
+        if turn is not None:
+            turn["summary"] = _pipeline_summary(result)
         yield _sse({"type": "result", "result": result})
     except Exception as e:  # noqa: BLE001 - SSE 流内异常转为 error 事件
         logger.error("unified_chat.pipeline_stream_error", error=str(e), exc_info=True)
+        if turn is not None:
+            turn["summary"] = "学诊链路执行异常，请稍后重试"
         yield _sse({"type": "error", "message": "学诊链路执行异常，请稍后重试"})
 
 
-async def _stream_build_graph(req: UnifiedChatRequest):
+async def _stream_build_graph(
+    req: UnifiedChatRequest,
+    turn: dict[str, str] | None = None,
+):
     """build_graph 分支：只跑 Architect（单 Agent 直达）。"""
     yield _sse(
         {
@@ -333,20 +460,20 @@ async def _stream_build_graph(req: UnifiedChatRequest):
     )
     try:
         arch = await run_architect(req.message)
-        yield _sse(
-            {
-                "type": "result",
-                "result": {
-                    "knowledge": req.message,
-                    "mode": "build_graph",
-                    "status": arch.get("status"),
-                    "target_graph": arch.get("graph"),
-                    "architect_issues": arch.get("issues") or [],
-                },
-            }
-        )
+        payload = {
+            "knowledge": req.message,
+            "mode": "build_graph",
+            "status": arch.get("status"),
+            "target_graph": arch.get("graph"),
+            "architect_issues": arch.get("issues") or [],
+        }
+        if turn is not None:
+            turn["summary"] = _graph_summary(payload)
+        yield _sse({"type": "result", "result": payload})
     except Exception as e:  # noqa: BLE001 - SSE 流内异常转为 error 事件
         logger.error("unified_chat.build_graph_error", error=str(e), exc_info=True)
+        if turn is not None:
+            turn["summary"] = "靶图拆解异常，请稍后重试"
         yield _sse({"type": "error", "message": "靶图拆解异常，请稍后重试"})
 
 
@@ -354,7 +481,6 @@ async def _stream_build_graph(req: UnifiedChatRequest):
 async def unified_chat_stream(
     req: UnifiedChatRequest,
     current_user: dict = Depends(get_current_user),
-    db: Any = Depends(get_db),
 ):
     """统一 AI 助手流式接口（SSE，学诊版）。
 
@@ -370,11 +496,35 @@ async def unified_chat_stream(
         pre_reply = _pre_filter(req.message)
         if pre_reply is not None:
             yield _sse({"type": "token", "content": pre_reply})
+            await _record_turn(
+                current_user, req, label="pre_filter", assistant_message=pre_reply
+            )
             yield _sse({"type": "done"})
             return
 
-        # ── Step 1：LLM 意图路由 ──
-        decision = await _llm_route(req.message)
+        # ── Step 0.5：多轮记忆上下文（同 session 有历史才推 history 事件）──
+        history = await _load_history(req, current_user)
+        has_history = bool(history.get("messages") or history.get("summary"))
+        if has_history:
+            yield _sse(
+                {
+                    "type": "history",
+                    "turn_count": int(history.get("turn_count") or 0),
+                    "summary": history.get("summary") or "",
+                    "recent": [
+                        {
+                            "role": "user"
+                            if isinstance(m, HumanMessage)
+                            else "assistant",
+                            "content": msg_text(m),
+                        }
+                        for m in (history.get("messages") or [])[-4:]
+                    ],
+                }
+            )
+
+        # ── Step 1：LLM 意图路由（带多轮上下文）──
+        decision = await _llm_route(req.message, history=history if has_history else None)
 
         # ── Step 2：推路由决策卡片 ──
         yield _sse(
@@ -388,15 +538,17 @@ async def unified_chat_stream(
             }
         )
 
-        # ── Step 3：按 label 分发 ──
+        # ── Step 3：按 label 分发（turn 收集本轮 assistant 摘要）──
+        turn: dict[str, str] = {"summary": ""}
         if decision.label == "full_pipeline":
-            async for event in _stream_pipeline(req, current_user, db):
+            async for event in _stream_pipeline(req, current_user, turn):
                 yield event
         elif decision.label == "build_graph":
-            async for event in _stream_build_graph(req):
+            async for event in _stream_build_graph(req, turn):
                 yield event
         elif decision.label in _GUIDANCE:
             guidance = _GUIDANCE[decision.label]
+            turn["summary"] = guidance["message"]
             yield _sse(
                 {
                     "type": "guidance",
@@ -406,17 +558,51 @@ async def unified_chat_stream(
                 }
             )
         else:  # clarify
+            clarify_msg = (
+                "您的问题我还不太确定应该用哪个功能来帮您，能否描述得更具体一些？"
+                "例如：您想学哪个知识点？或者是否只想拆解靶图？"
+            )
+            turn["summary"] = clarify_msg
             yield _sse(
                 {
                     "type": "guidance",
-                    "message": "您的问题我还不太确定应该用哪个功能来帮您，能否描述得更具体一些？"
-                    "例如：您想学哪个知识点？或者是否只想拆解靶图？",
+                    "message": clarify_msg,
                     "action_label": "",
                     "action_url": "",
                 }
             )
 
+        # ── Step 4：记录本轮对话（DB 历史 + Checkpointer 记忆）──
+        await _record_turn(
+            current_user,
+            req,
+            label=decision.label,
+            assistant_message=turn["summary"] or f"[{decision.label}] 已处理",
+        )
+
         yield _sse({"type": "done"})
 
     return EventSourceResponse(event_generator())
+
+
+@router.get("/history/{session_id}")
+async def chat_history(
+    session_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    current_user: dict = Depends(get_current_user),
+    db: Any = Depends(get_db),
+):
+    """查询某会话的对话历史：持久化消息（chat_messages）+ 会话摘要/轮数（chat_sessions）。"""
+    user_id = str(current_user.get("user_id") or "")
+    thread_id = build_thread_id(user_id, session_id)
+    session = await get_chat_session(db, thread_id)
+    messages = await list_chat_messages(db, thread_id, limit=limit)
+    return {
+        "session_id": session_id,
+        "thread_id": thread_id,
+        "turn_count": int((session or {}).get("turn_count") or 0),
+        "summary": (session or {}).get("summary"),
+        "last_label": (session or {}).get("last_label"),
+        "messages": messages,
+    }
 
