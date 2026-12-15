@@ -782,6 +782,16 @@ python scripts/verify_frontend.py                     # 7 项全 PASS
 
 **成果**：`extract_knowledge(「我想学求导法则」) == 「求导法则」`；相关测试 31 passed（knowledge + orchestrator + unified_chat_stream）。
 
+## 节点 G2 · Architect 对 concept_only 的一致性约束
+
+**节点目标**：LLM 把知识点判为 concept_only 却产出带 deps/relation 或错误 entry/exits 的自相矛盾靶图时，不再消耗修复轮次直至降级，而是在校验前确定性纠偏，并强化 prompt 约束。
+
+**实现思路**：① 在 `backend/agents/architect/nodes.py` 新增纯函数 `normalize_concept_only_graph`：仅当 `knowledge_class == "concept_only"` 时，过滤掉非 discriminative 或 role=relation 的子模型，`deps` 置空，`entry`/`exit` 置为保留判别模型 id 全量（无判别模型时原样返回交规则闸报错）；在 `_call_llm` 返回后调用（generate/repair 共用，校验前生效）。② 在 `backend/agents/architect/prompts.py` 第 4 条硬约束写明：concept_only 不得含 associative/relation、deps 必须空数组、entry/exit 必须等于全部子模型 id 集合；多规则带依赖（如求导法则含和差/积/商/链式）必须判 relation_with_context。
+
+**具体动作**：修改 `backend/agents/architect/nodes.py`、`backend/agents/architect/prompts.py`；`tests/test_architect.py` 新增 5 条测试（concept_only 带 deps 与错误 entry/exit 首次即校验通过、concept_only 丢弃 relation 子模型、relation_with_context 不受影响、无判别模型时不变、prompt 含约束）。
+
+**成果**：`test_architect.py` 共 12 条全过（连同 rules/api 共 21 passed）；「concept_only + deps/entry-exit 不一致」不再触发修复/降级。
+
 
 
 

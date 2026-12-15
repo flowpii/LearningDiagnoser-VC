@@ -12,7 +12,10 @@ SYSTEM_PROMPT = """你是学习诊断系统的靶图拆解器。输出必须是�
 1. knowledge_class 只能是 concept_only 或 relation_with_context。
 2. 子模型数量 1–7，id 唯一。
 3. role 只能是 input_concept / output_concept / relation；model_type 只能是 discriminative / associative。
-4. concept_only 靶图里不得出现 associative 或 relation 子模型。
+4. 若 knowledge_class 为 concept_only：不得出现 associative 或 relation 子模型；deps 必须为空数组 []；
+   entry 与 exit 必须都等于全部子模型 id 的集合（多个判别模型时每个 id 都要列出）。
+   若知识点包含多个带依赖/映射的规则（如「求导法则」含和差、积、商、链式），必须判为
+   relation_with_context，并含 input_concept / output_concept / relation 子模型。
 5. 每个 discriminative 子模型必须在 output_space 给 concept 与至少一个 negative；负概念不得与 concept 同名。
 6. 每个 associative 子模型必须给 relation_type（constant/positive/negative/linear/nonlinear/proportional/inverse）与 mediators（可以是空数组，但键必须存在）。
 7. role 是子模型在靶图中的位置，不是内容的标签。当 knowledge_class 为 relation_with_context 时，

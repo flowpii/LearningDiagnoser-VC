@@ -72,6 +72,37 @@ def _issue_to_dict(issue: Any) -> dict[str, str]:
     }
 
 
+def normalize_concept_only_graph(graph: dict[str, Any]) -> dict[str, Any]:
+    """concept_only 一致性确定性规范化（在规则校验前纠偏）。
+
+    concept_only 语义要求（R1）：不得含 associative/relation 子模型、deps 为空、
+    entry/exit 等于全部判别模型 id。LLM 输出若被判 concept_only 却仍带依赖边或
+    错误 entry/exit，在此直接修正；没有可保留的判别模型时原样返回交给规则闸报错。
+    """
+    if not isinstance(graph, dict) or graph.get("knowledge_class") != "concept_only":
+        return graph
+    subs = graph.get("submodels")
+    if not isinstance(subs, list):
+        return graph
+    kept = [
+        s
+        for s in subs
+        if isinstance(s, dict)
+        and s.get("model_type") == "discriminative"
+        and s.get("role") != "relation"
+    ]
+    if not kept:
+        return graph
+    ids = [s["id"] for s in kept if isinstance(s.get("id"), str) and s.get("id")]
+    return {
+        **graph,
+        "submodels": kept,
+        "deps": [],
+        "entry": list(ids),
+        "exit": list(ids),
+    }
+
+
 async def _call_llm(state: ArchitectState) -> dict[str, Any]:
     """调用结构化 LLM 生成（或带 Issue 修复）一张靶图。"""
     llm = state.get("llm") or get_structured_llm("architect", TargetGraphOutput)
@@ -88,6 +119,7 @@ async def _call_llm(state: ArchitectState) -> dict[str, Any]:
     ]
     result = await llm.ainvoke(messages)
     graph = _to_graph_dict(result)
+    graph = normalize_concept_only_graph(graph)
     graph.setdefault("status", "draft")
     return graph
 

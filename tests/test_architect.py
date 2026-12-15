@@ -9,6 +9,7 @@ from backend.agents.architect.nodes import (
     SubModelOutput,
     TargetGraphOutput,
     _to_graph_dict,
+    normalize_concept_only_graph,
 )
 from backend.core.exceptions import InvalidInputError, LLMAPIError
 
@@ -129,3 +130,112 @@ def test_to_graph_dict_preserves_from_alias():
     d = _to_graph_dict(model)
     assert d["deps"][0]["from"] == "sm1"
     assert d["deps"][0]["to"] == "sm3"
+
+
+# ── G2：concept_only 一致性约束 ────────────────────────────────
+def _disc(sid: str, role: str, concept: str) -> dict:
+    return {
+        "id": sid,
+        "role": role,
+        "name": concept,
+        "model_type": "discriminative",
+        "input_space": {"signal": ["识别信号"], "notes": ""},
+        "output_space": {"concept": concept, "negative": [concept + "反例"]},
+        "mediators": [],
+        "relation_type": None,
+        "properties": [],
+        "contrast_set": [concept + "反例"],
+        "materials_required": ["upper", "positive", "negative", "verify"],
+    }
+
+
+def _rel(sid: str) -> dict:
+    return {
+        "id": sid,
+        "role": "relation",
+        "name": "联结关系",
+        "model_type": "associative",
+        "input_space": {"signal": ["关系信号"], "notes": ""},
+        "output_space": {"concept": "联结关系", "negative": []},
+        "mediators": [],
+        "relation_type": "positive",
+        "properties": [],
+        "contrast_set": [],
+        "materials_required": ["upper", "lower", "factor", "relation", "verify"],
+    }
+
+
+async def test_concept_only_deps_and_entry_exit_normalized():
+    raw = {
+        "knowledge_class": "concept_only",
+        "submodels": [_disc("sm1", "input_concept", "和差法则"), _disc("sm2", "output_concept", "积法则")],
+        "deps": [{"from": "sm1", "to": "sm2", "kind": "required"}],
+        "entry": ["sm1"],
+        "exit": ["sm2"],
+        "status": "draft",
+    }
+    fake = FakeStructuredLLM([raw])
+    result = await run_architect("求导法则", llm=fake)
+    assert result["status"] == "ok"
+    assert result["issues"] == []
+    assert result["attempt"] == 1
+    assert fake.calls == 1
+    graph = result["graph"]
+    assert graph["deps"] == []
+    assert graph["entry"] == ["sm1", "sm2"]
+    assert graph["exit"] == ["sm1", "sm2"]
+
+
+async def test_concept_only_drops_relation_submodels():
+    raw = {
+        "knowledge_class": "concept_only",
+        "submodels": [
+            _disc("sm1", "input_concept", "和差法则"),
+            _disc("sm2", "output_concept", "积法则"),
+            _rel("sm3"),
+        ],
+        "deps": [
+            {"from": "sm1", "to": "sm3", "kind": "required"},
+            {"from": "sm2", "to": "sm3", "kind": "required"},
+        ],
+        "entry": ["sm1", "sm2"],
+        "exit": ["sm3"],
+        "status": "draft",
+    }
+    fake = FakeStructuredLLM([raw])
+    result = await run_architect("求导法则", llm=fake)
+    assert result["status"] == "ok"
+    graph = result["graph"]
+    assert [s["id"] for s in graph["submodels"]] == ["sm1", "sm2"]
+    assert graph["deps"] == []
+    assert graph["entry"] == graph["exit"] == ["sm1", "sm2"]
+
+
+def test_normalize_relation_with_context_untouched():
+    raw = {
+        "knowledge_class": "relation_with_context",
+        "submodels": [_disc("sm1", "input_concept", "A"), _disc("sm2", "output_concept", "B"), _rel("sm3")],
+        "deps": [{"from": "sm1", "to": "sm3", "kind": "required"}],
+        "entry": ["sm1", "sm2"],
+        "exit": ["sm3"],
+        "status": "draft",
+    }
+    assert normalize_concept_only_graph(raw) == raw
+
+
+def test_normalize_concept_only_no_discriminative_unchanged():
+    raw = {
+        "knowledge_class": "concept_only",
+        "submodels": [_rel("sm3")],
+        "deps": [],
+        "entry": ["sm3"],
+        "exit": ["sm3"],
+    }
+    assert normalize_concept_only_graph(raw) == raw
+
+
+def test_prompt_has_concept_only_constraint():
+    from backend.agents.architect.prompts import SYSTEM_PROMPT
+
+    assert "deps 必须为空数组" in SYSTEM_PROMPT
+    assert "entry 与 exit 必须都等于全部子模型 id 的集合" in SYSTEM_PROMPT
