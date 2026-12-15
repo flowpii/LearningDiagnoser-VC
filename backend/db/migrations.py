@@ -30,6 +30,42 @@ _MIGRATIONS: list[tuple[str, str]] = [
         "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at "
         "ON pipeline_runs (created_at DESC)",
     ),
+    (
+        "chat_sessions.create",
+        "CREATE TABLE IF NOT EXISTS chat_sessions ("
+        " id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),"
+        " tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant_default',"
+        " user_id UUID,"
+        " session_id VARCHAR(128) NOT NULL,"
+        " thread_id VARCHAR(256) NOT NULL UNIQUE,"
+        " summary TEXT,"
+        " turn_count INT NOT NULL DEFAULT 0,"
+        " last_label VARCHAR(32),"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+        " updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+    ),
+    (
+        "chat_messages.create",
+        "CREATE TABLE IF NOT EXISTS chat_messages ("
+        " id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),"
+        " tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant_default',"
+        " thread_id VARCHAR(256) NOT NULL,"
+        " role VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant')),"
+        " content TEXT NOT NULL,"
+        " label VARCHAR(32),"
+        " metadata JSONB,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+    ),
+    (
+        "idx_chat_messages_thread",
+        "CREATE INDEX IF NOT EXISTS idx_chat_messages_thread "
+        "ON chat_messages (thread_id, created_at)",
+    ),
+    (
+        "idx_chat_sessions_tenant_id",
+        "CREATE INDEX IF NOT EXISTS idx_chat_sessions_tenant_id "
+        "ON chat_sessions (tenant_id)",
+    ),
 ]
 
 

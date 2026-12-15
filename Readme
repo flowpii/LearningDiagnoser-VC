@@ -488,4 +488,15 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/stre
 
 **成果**：pytest +7，累计 103 passed——记忆控制两策略（窗口 + 摘要）与 Checkpointer 管理底座离线验证通过。
 
+## 节点 D2 · 对话历史落库（chat_sessions / chat_messages + chat_store）
+
+**节点目标**：给「对话历史」一个可跨进程持久化的落脚点：两新表（会话元数据 + 逐条消息）+ 读写 store（写一轮 UPSERT、摘要 UPSERT、查询排序）。
+
+**实现思路**：照课件 interview_sessions 的「thread_id 唯一 + summary + UPSERT」模式：chat_sessions 存会话级状态（thread_id UNIQUE、summary 摘要、turn_count 轮数、last_label 最近路由意图）；chat_messages 存逐条消息（role user/assistant、content、label、metadata JSONB）。两张表同时进 scripts/init_db.sql（新库首启一次建全）与 migrations._MIGRATIONS（旧库启动自动补建，只增不毁）；写消息用 clock_timestamp() 作 created_at——同一事务内 user/assistant 两条也有先后，排序可靠；查询取「最近 limit 条」再恢复正序，同时间戳按 user 在前兜底。
+
+**具体动作**：改 scripts/init_db.sql（chat_sessions / chat_messages 两表 + chat_sessions 的 updated_at 触发器）；改 backend/db/migrations.py（+4 条幂等补丁：两表 CREATE TABLE IF NOT EXISTS + 两索引）；新建 backend/db/chat_store.py（save_chat_turn / save_chat_summary / list_chat_messages / get_chat_session）；新建 tests/test_chat_store.py 5 条（写两轮+按序查回 4 条 / 会话 turn_count 与 last_label / 摘要 UPSERT 两次覆盖且不改轮数 / 会话不存在时摘要 UPSERT 补建 / limit 取最近 2 条）。
+
+**成果**：pytest +5，累计 108 passed——旧库自动补建两表；一轮对话 = 2 条 chat_messages + chat_sessions.turn_count+1；摘要 UPSERT 幂等。
+
+
 

@@ -85,6 +85,38 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_runs_tenant_id ON pipeline_runs (tenant_
 CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at ON pipeline_runs (created_at DESC);
 
 -- ============================================================
+-- 对话会话（多轮记忆摘要 / 轮数 / 最近意图；thread_id 唯一）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id       VARCHAR(64) NOT NULL DEFAULT 'tenant_default',
+    user_id         UUID,
+    session_id      VARCHAR(128) NOT NULL,
+    thread_id       VARCHAR(256) NOT NULL UNIQUE,   -- user_{uid}_session_{sid}
+    summary         TEXT,                           -- 摘要压缩后的学习画像摘要
+    turn_count      INT NOT NULL DEFAULT 0,
+    last_label      VARCHAR(32),                    -- 最近一轮的路由 label
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_tenant_id ON chat_sessions (tenant_id);
+
+-- ============================================================
+-- 对话消息（每轮 user + assistant 两条，按 created_at 排序）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id       VARCHAR(64) NOT NULL DEFAULT 'tenant_default',
+    thread_id       VARCHAR(256) NOT NULL,
+    role            VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant')),
+    content         TEXT NOT NULL,
+    label           VARCHAR(32),
+    metadata        JSONB,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_thread ON chat_messages (thread_id, created_at);
+
+-- ============================================================
 -- updated_at 自动刷新触发器
 -- ============================================================
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -104,3 +136,9 @@ DROP TRIGGER IF EXISTS trg_target_graphs_updated_at ON target_graphs;
 CREATE TRIGGER trg_target_graphs_updated_at
     BEFORE UPDATE ON target_graphs
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS trg_chat_sessions_updated_at ON chat_sessions;
+CREATE TRIGGER trg_chat_sessions_updated_at
+    BEFORE UPDATE ON chat_sessions
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
