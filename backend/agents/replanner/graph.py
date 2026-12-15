@@ -67,7 +67,7 @@ async def run_replanner(
 
     result = await _invoke()
     if result.get("fallback_used") or result.get("status") == "fallback" or not result.get("action"):
-        # 三层兜底：LLM 归类不可用 → 规则兜底分类（默认记言当学）后走同一 decide 规则
+        # 三层兜底：LLM 归类不可用 → 规则兜底分类（默认记言待学）后走同一 decide 规则
         items = rule_classify(verification)
         decision = decide_node(
             {

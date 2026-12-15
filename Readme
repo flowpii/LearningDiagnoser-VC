@@ -682,9 +682,9 @@ python backend/mcp/rule_check_server.py     # 8002
 
 ## 节点 F5 · Replanner 复诊 Agent
 
-**节点目标**：对照名册「Replanner 复诊：定位失败类型（记言当学/下层丢失/上层丢失/下上错配/判联错配/编码繁重），决定改材料还是重拆靶图；验证报告 → ReplanAction；条件回环」。第 34 章复核：获得验证反馈后流程回到「评估学况」重新进入循环（评估学况→制定材料→继承模型→验证模型）直至泛化能力达标；材料应对治（混淆→对比例组、上层丢失→验证材料+上层引导、下层缺失→补下料、例子失效→降抽象层级）。
+**节点目标**：对照名册「Replanner 复诊：定位失败类型（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重），决定改材料还是重拆靶图；验证报告 → ReplanAction；条件回环」。第 34 章复核：获得验证反馈后流程回到「评估学况」重新进入循环（评估学况→制定材料→继承模型→验证模型）直至泛化能力达标；材料应对治（混淆→对比例组、上层丢失→验证材料+上层引导、下层缺失→补下料、例子失效→降抽象层级）。
 
-**实现思路**：LangGraph 两节点图 classify（无失败子模型直接返回不耗 Token；否则 LLM 为每个失败子模型归类六种失败类型，未知类型/漏项按规则兜底记言当学）→ decide（纯函数条件回环：① 无失败：pending→continue+examiner，否则 continue+done 保持；② 任一失败类型 ∈ {下上错配、判联错配、编码繁重} → rebuild_graph（next_step=architect）；③ 同类型历史连续 ≥2 次（本次+历史末尾连续）→ rebuild_graph（材料反复不过说明拆错了）；④ 其余 → rematerialize（next_step=material_smith）并输出对应 material_hints）。三层兜底：LLM 失败→_replanner_fallback→rule_classify 规则兜底（默认记言当学）后走同一 decide。
+**实现思路**：LangGraph 两节点图 classify（无失败子模型直接返回不耗 Token；否则 LLM 为每个失败子模型归类六种失败类型，未知类型/漏项按规则兜底记言待学）→ decide（纯函数条件回环：① 无失败：pending→continue+examiner，否则 continue+done 保持；② 任一失败类型 ∈ {下上错配、判联错配、编码繁重} → rebuild_graph（next_step=architect）；③ 同类型历史连续 ≥2 次（本次+历史末尾连续）→ rebuild_graph（材料反复不过说明拆错了）；④ 其余 → rematerialize（next_step=material_smith）并输出对应 material_hints）。三层兜底：LLM 失败→_replanner_fallback→rule_classify 规则兜底（默认记言待学）后走同一 decide。
 
 **踩坑与修正**：并列平分（lower_lost + mismatch_judge_relation 各 1）时「取多数」会选到 lower_lost 而漏掉错配类 → 改为错配类一旦出现即重拆，dominant 取首个错配类型。
 

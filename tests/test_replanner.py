@@ -97,7 +97,7 @@ async def test_rote_memory_rematerialize():
     assert result["strategy"] == "改材料"
     assert result["next_step"] == "material_smith"
     assert result["dominant_failure"] == "rote_memory"
-    assert result["failure_items"][0]["failure_label"] == "记言当学"
+    assert result["failure_items"][0]["failure_label"] == "记言待学"
     assert any("记言" in h or "背诵" in h or "未见" in h for h in result["material_hints"])
     assert result["status"] == "ok"
 
@@ -154,7 +154,7 @@ async def test_invalid_failure_type_normalized_and_missing_filled():
     result = await run_replanner(_report(), llm=fake)
     by_sid = {i["submodel_id"]: i for i in result["failure_items"]}
     assert by_sid["sm1"]["failure_type"] == "rote_memory"
-    assert by_sid["sm1"]["failure_label"] == "记言当学"
+    assert by_sid["sm1"]["failure_label"] == "记言待学"
     assert by_sid["sm3"]["failure_type"] == "rote_memory"
     assert "兜底" in by_sid["sm3"]["reason"]
     assert len(result["failure_items"]) == 2

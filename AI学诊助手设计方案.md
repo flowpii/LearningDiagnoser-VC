@@ -1,0 +1,612 @@
+# 学诊 LearningDiagnoser —— AI 学诊助手设计方案（v2.0）
+
+> **设计依据**：《学习观：从感觉懂了到真正学会》第 34 章「渐构靶图」。
+> **定位**：《学习观》把「学习方法」界定为一种分析诊断法——「渐构理论」不是一套固定仪式，而是一种「学习诊断学」；本文按这一学习诊断观，把第 34 章的五步循环、渐构靶图与专业概念，落成一套可运行、可验证、可迭代的 AI 学诊助手系统。
+> **基线**：重建后的工程（`backend/` + `frontend/`），`pytest -q` 202 passed，`npm run build` 通过，前后端联调 7 项检查全 PASS。
+> **术语约定**：正文概念定义严格采用《学习观》原词；系统里不可省略的英文枚举、字段名与接口名单独以行内代码标出，不替代原书术语。
+> **与旧稿关系**：`docs/AI学诊助手设计方案.md` 为 M0 阶段的契约稿（历史归档）；本文按重建后的系统重写，架构与现状以本文与根 `Readme` 为准。
+
+---
+
+## 1. 设计依据：学习诊断观与五步循环
+
+### 1.1 学习是诊断，不是仪式
+
+《学习观》第 34 章开宗明义：分析诊断法是「分析学习者当前最需要的学习材料，让其以正确的方式使用这些材料，然后根据验证反馈，重新分析学习者当前最需要的学习材料，如此循环」。AI 学诊助手因此不做「统一话术的讲解员」，而做三件事：
+
+1. 用**渐构靶图**把待学知识表达为可操作的模型结构；
+2. 依据学习者状态选择**当时最需要的材料**（而不是把所有材料一股脑推给学习者）；
+3. 用**验证反馈**驱动复诊，回到「评估学况」重新进入循环，直至泛化能力达标。
+
+### 1.2 第 34 章五步循环
+
+《学习观》第 34 章给出的继承学习基本流程是一个五步循环：
+
+```
+描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型
+                ↑                              │
+                └──────── 验证反馈 ────────────┘
+```
+
+- **第一次**从「描述知识」开始；**第二次及更多次**通常从「评估学况」开始；但若涉及知识的拆分，仍从「描述知识」开始。
+- 该循环流程以**模型**为单位进行（不是以「章节」或「一篇文章」为单位）。
+- 拿到任务先区分**知识**与**信息**：信息走记忆流程；只有继承既有知识才适用本流程。
+- **记忆**与**学习**相对：记忆的对象是信息，学习是指建构具有泛化能力的模型的行为；记忆所验证的是重现已见情况的能力，学习所验证的是泛化未见情况的能力。
+
+### 1.3 核心概念（严格按《学习观》定义）
+
+| 概念 | 《学习观》定义要点 | 系统承载 |
+| :-- | :-- | :-- |
+| 知识 / 信息 | 学习针对知识（可建构可泛化模型）；信息只需记忆 | 统一入口意图路由 + 靶图拆解边界 |
+| 记忆 / 学习 | 记忆是保存信息；学习是建构具有泛化能力的模型（塑造预测未见情况的能力） | 验证环节区分 `memory` / `learn` 题 |
+| 判别模型 | 将现象归入某概念（正概念/负概念）的模型；有固定格式 | 子模型 `model_type=discriminative` |
+| 联结模型 | 描述输入概念到输出概念映射规律的模型 | 子模型 `model_type=associative` |
+| 输入概念 / 输出概念 | 联结模型两端的两个概念（变量维度） | 子模型 `role=input_concept / output_concept` |
+| 输入内涵 / 输出内涵 | 反映概念共有属性的表述；学习真实成果是脑中的模型，表述只是提示 | `input_space` / `output_space` 及判别信号 |
+| 映射规律 | 输入空间到输出空间的关系（从输入常量到输出常量的共有关系） | `relation_type`、`properties`、`upper` 材料 |
+| 具体推测 | 从输入常量到输出常量的推测过程，例子/现象即输入常量 | `lower`/`positive`/`negative`/`contrast` 等下层材料与 `causal` |
+| 上层 / 下层 | 知识是下上双层结构：上层为抽象规律与概念关系，下层为具体现象与对象关系 | `upper`（上层材料/上料）vs `lower`（下层材料/下料） |
+| 上层材料（上料）/ 下层材料（下料） | 上层材料展现输入空间到输出空间的映射规律；下层材料展现输入常量到输出常量的对应关系 | 材料类型 `upper` / `lower` |
+| 正例 / 负例 | 判别例述按输出是正概念 A 还是负概念非 A 分为正例/负例；正负例最好结合使用 | 材料类型 `positive` / `negative` |
+| 对比例组 | 同时给出两个特定例子 P 和 N：P 是 A 的正例且是 B 的负例，N 是 B 的正例且是 A 的负例 | 材料类型 `contrast`（`align.lower_refs` 必须恰含两个例子） |
+| 因素材料 | 交代输入变量、输出变量和中介变量是什么的联结材料 | 材料类型 `factor`（变量须落在 `mediators` 内） |
+| 关系材料 | 交代输出变量如何随输入变量改变而改变的联结材料 | 材料类型 `relation`（关系类型与方向须与靶图一致） |
+| 性质材料 | 交代特定类别具有什么性质的材料（本质上是联结材料） | 材料类型 `property` |
+| 验证材料 | 用于检验泛化到未见情况能力的材料，必须是学习材料之外的未见情况 | 材料类型 `verify` |
+| 知识坍缩 | 下上双层结构坍缩成一层；分为下层丢失、上层丢失、下上错配 | 诊断 `collapse` 维度 + 复诊失败类型 |
+| 记言待学 | 混淆记忆目标与学习目标，把语言材料当作记忆材料 | 诊断 `learning_misconception` + 复诊 `rote_memory` |
+| 自下学习 / 自上学习 | 先下层后上层 vs 先上层后下层；对应例规编排 / 规例编排两种下上结合顺序 | Coach 的 `bottom_up` / `top_down` |
+| 下上对齐 | 上层材料中每个概念（变量）在下层材料中都有对应现象（常量） | Critic 的 `alignment` 维度、MaterialSmith 校验 |
+| 旧义重组、词络约束、表述转换、抽编寻归、下上对齐 | 教材列举的一般性学习材料使用方式 | Coach 阶段引导语与评审维度 |
+| 泛化程度 / 泛化能力 | 学习者对待学知识所建模型的泛化程度；验证目标是泛化能力达标 | Examiner 的 `generalization_level` |
+| 未见情况 | 学习材料之外的新情况；靶图下层里只有被遗忘的情况才可再作验证材料 | Examiner 出题约束 + M8 去重校验 |
+
+### 1.4 第 34 章 → 系统组件落点
+
+| 第 34 章环节 | 第 34 章要求 | 系统落点 |
+| :-- | :-- | :-- |
+| 描述知识 | 把待学知识用判别模型和联结模型表示；实用知识可拆为输入概念判别模型、输出概念判别模型、输入→输出联结模型 | Architect Agent → 渐构靶图 `TargetGraph` |
+| 评估学况 | 根据知识结构与验证反馈评估状态；首次接触按历史信息推测；无历史信息用一般新手普遍状态作先验；七项诊断；有验证反馈后结合反馈再推测 | Intake（学情采集）+ Diagnostician（七项诊断） |
+| 制定材料 | 按状态分析当前最适合的材料；材料对治；按模型分门别类组织材料；可用 AI 生成 | MaterialSmith（槽位生成）+ Critic（六维评审） |
+| 继承模型 | 正确使用材料在脑中重建知识；围绕可泛化模型；按模型组织；自下/自上编排 | Coach（五阶段状态机会话） |
+| 验证模型 | 记忆所验证的是重现已见情况的能力，学习所验证的是泛化未见情况的能力；学习的验证材料必须是学习材料之外的未见情况；验证是否知识坍缩；掌握情况靠验证材料评估 | Examiner（出题 + 判分 + 泛化度分级） |
+| 复诊回环 | 获得验证反馈后回到「评估学况」重新循环直至泛化能力达标 | Replanner（失败类型归类 + 条件回环决策） |
+| 渐构靶图工具 | 记录学习状态、提示下一步；要素/结构/横纵扩展/使用方式 | 靶图 JSON 契约、前端靶图/结果展示、Coach 阶段卡片 |
+
+---
+
+## 2. 系统总览
+
+### 2.1 分层架构
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 前端（Vue 3 + Vite 5 + Element Plus + Pinia + Router + Axios）│
+│ /login  /dashboard  /chat（SSE） /pipeline  /learning        │
+└───────────────┬──────────────────────────┬───────────────────┘
+                │ /api 代理（vite :3000）   │ SSE 直连（:8000）
+┌───────────────▼──────────────────────────▼───────────────────┐
+│ FastAPI（backend/main.py，/api/v1 + /mcp/* + /health）        │
+│  auth  │  unified_chat（统一入口 SSE） │ pipeline │ learning  │
+└───────────────┬──────────────────────────────────────────────┘
+                │ 编排 / 依赖注入 / JWT / 限流外的重试兜底
+┌───────────────▼──────────────────────────────────────────────┐
+│ 核心层 backend/core                                          │
+│  knowledge（知识点清洗）· llm_factory（模型路由）             │
+│  retry（三层兜底）· orchestrator（全链路编排）· memory（多轮） │
+│  observability（Langfuse，默认 Noop）· security · logger     │
+└───────────────┬──────────────────────────────────────────────┘
+                │ LangGraph StateGraph（一 Agent 一图）
+┌───────────────▼──────────────────────────────────────────────┐
+│ Agent 层 backend/agents                                      │
+│ 描述知识：architect                                           │
+│ 评估学况：intake → diagnostician                              │
+│ 制定材料：material_smith（fan-out）→ critic（六维评审）      │
+│ 继承模型：coach（纯状态机 + SSE）                             │
+│ 验证/复诊：examiner → replanner                               │
+│ 对话记忆：chat_memory（Checkpointer 摘要）                    │
+└───────────────┬──────────────────────────────────────────────┘
+                │ 纯函数契约（零 Token、无 IO）
+┌───────────────▼──────────────────────────────────────────────┐
+│ 规则层 backend/rules                                         │
+│ 靶图校验 R0–R7 · 材料校验 M1–M8 · Problem Issue 统一结构      │
+└───────────────┬──────────────────────────────────────────────┘
+                │
+┌───────────────▼──────────────────────────────────────────────┐
+│ 数据与基础设施                                                │
+│ PostgreSQL（users/target_graphs/material_sets/pipeline_runs/ │
+│ chat_sessions/chat_messages）· MCP（graph_search / rule_check）│
+│ Milvus（compose 预置，向量召回尚未接入）· Langfuse（可选）     │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### 2.2 技术栈
+
+| 层 | 选型 | 说明 |
+| :-- | :-- | :-- |
+| 语言/运行时 | Python 3.11 | 后端异步实现 |
+| Web 框架 | FastAPI 0.117 + uvicorn + sse-starlette | REST + SSE |
+| Agent 编排 | LangGraph 1.0.9 + LangChain 1.2.10 | 一 Agent 一 StateGraph，模块级编译复用 |
+| 大模型 | DeepSeek（OpenAI 兼容 `deepseek-chat`） | 统一由 `llm_factory` 按 Agent 路由；`trust_env=False` |
+| 结构化输出 | Pydantic v2 + `with_structured_output(method="function_calling")` | 全部 Agent 输出可校验、可注入 Fake LLM |
+| 数据库 | PostgreSQL（asyncpg + SQLAlchemy 2 异步）+ Docker | 宿主端口 5433，幂等自动迁移 8 条 |
+| 工具协议 | MCP 1.26（FastMCP） | 两个 Server 挂到主进程 `/mcp/graphs/mcp`、`/mcp/rules/mcp` |
+| 可观测性 | Langfuse 5.3（OTEL 风格） | 配置开关驱动；未启用全部 Noop |
+| 前端 | Vue 3.5 + Vite 5 + Element Plus 2.8 + Pinia 2.2 + Router 4.4 + Axios 1.7 | 复用课件 09 章架构并学诊化 |
+| 测试 | pytest 8 + pytest-asyncio | 202 passed，Fake LLM 离线测试 |
+
+### 2.3 目录地图（重建后）
+
+```
+backend/
+  main.py  config.py  dependencies.py
+  api/router.py  api/v1/{auth,unified_chat,pipeline,learning}.py
+  core/{knowledge,llm_factory,retry,orchestrator,memory,observability,security,logger,exceptions}.py
+  agents/{architect,material_smith,critic,intake,diagnostician,coach,examiner,replanner,chat_memory}/
+  rules/{issue,material,target_graph_rules,material_rules}.py
+  db/{migrations,pipeline_store,chat_store,seed}.py
+  mcp/{graph_search_server,rule_check_server,client}.py
+frontend/  # 见第 6.2 节
+scripts/{init_db.sql,seed_data.py,verify_frontend.py}
+tests/    # 29 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/前端联调
+```
+
+---
+
+## 3. Agent 名册
+
+系统共 8 个业务 Agent（与设计名册一一对应），另有统一入口意图路由与对话记忆两个支撑组件：
+
+| Agent | 第 34 章环节 | 职责 | 输入 → 输出 | 图/机制 | 兜底 |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| **Intake 学情采集** | 评估学况（历史信息） | 从对话采集已学知识、自下/自上偏好、既有正负迁移、学习目标 | 对话 + 既有画像 → `LearnerProfile` | 两节点图 extract → merge（结构化输出） | LLM 失败回落一般新手先验画像 |
+| **Architect 靶图拆解** | 描述知识 | 把待学知识拆成输入概念判别模型、输出概念判别模型、联结模型，并标注依赖顺序（预留 `four_dim` 字段） | 待学知识 → `TargetGraph` | generate → validate → repair / degrade | 修复 ≤2 轮 → 降级 → 失败标记 |
+| **Diagnostician 学况诊断** | 评估学况（七项诊断） | 按第 34 章七项诊断给出状态判断、适配方向与材料提示 | 靶图 + 画像 +（可选）验证反馈 → `Diagnosis` | diagnose → advise | 七项全部回落先验并走同一 advise |
+| **MaterialSmith 材料制定** | 制定材料 | 九类材料槽位、下上对齐、按模型分开组织 | 靶图 → `MaterialSet[]` | plan → 并行 generate_explain → generate_verify → validate | 单槽位重写 ≤2 次仍不合法 → 模板兜底（`degraded_count`） |
+| **Critic 材料质检** | 制定材料（自检） | 六维评审（下上对齐/因果/对比例组/抽象层级/反记言/测未见） | 靶图 + 材料集 → 六维评分 + 打回意见 | score → judge | 评审不可用一律不通过（宁可不交付，不可误放行） |
+| **Coach 学习执行** | 继承模型 | 按模型编排五阶段会话：定向 → 示范 → 练习 → 变式 → 反馈 | 材料集（+方向/诊断）→ 阶段化会话 | 纯状态机 organize → schedule → step/advance + `CoachSession` | 不调用 LLM；方向缺省取诊断建议或 `bottom_up` |
+| **Examiner 验证** | 验证模型 | 未见情境题、区分记忆与学习（重现已见 vs 泛化未见）、规则判分 + LLM 评分、泛化度分级 | 靶图 +（材料/答案）→ `VerificationReport` | generate → grade → summarize | 出题失败返回未验证 `pending` 报告（不把未验证当学会） |
+| **Replanner 复诊** | 验证后回到评估学况 | 失败类型归类（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重）→ 改材料或重拆靶图 | 验证报告 +（诊断/失败历史）→ `ReplanAction` | classify → decide | LLM 失败按规则归类（默认记言待学）后走同一 decide |
+| 意图路由（支撑） | 统一入口 | 判断用户需求走 full_pipeline / build_graph / materials / review / clarify；社交/元场景前置拦截零 Token | 用户消息 + 会话历史 → 路由决策 | 规则前置拦截 + 结构化 LLM | 异常一律降级 `full_pipeline` |
+| 对话记忆（支撑） | 多轮上下文 | 会话摘要、轮次、最近意图；Checkpointer + 数据库消息 | 每轮对话 → 摘要/历史 | `chat_memory` 图 + `chat_store` | 记忆失败不阻断 SSE 流 |
+
+> 注：Agent 名册中的失败类型「记言待学」在代码枚举键为 `rote_memory`，展示文案统一采用《学习观》原词「记言待学」。
+
+---
+
+## 4. 契约与规则
+
+### 4.1 渐构靶图 `TargetGraph`
+
+对应《学习观》第 34 章「靶图要素 / 靶图结构」：上层是概念与概念间关系（输入概念、输出概念、输入内涵表述、输出内涵表述、映射规律表述），下层是对象与对象间关系（输入常量、输出常量、具体推测）。系统以 JSON 契约承载，逻辑结构对应关系如下：
+
+| 靶图要素（《学习观》） | 系统字段/结构 |
+| :-- | :-- |
+| 待学知识 | 根字段 `knowledge`（入口清洗后写入） |
+| 待学知识的模型类型 | `knowledge_class`：`concept_only`（仅有判别模型）/ `relation_with_context`（判别 + 联结及两端语境） |
+| 输入概念名 / 输出概念名 | 子模型 `output_space.concept`、`name`、`role`（`input_concept` / `output_concept` / `relation`） |
+| 输入内涵的表述 / 输出内涵的表述 | `input_space.signal`（判别信号）、`input_space.notes`、`output_space.concept` / `negative` |
+| 映射规律的表述 | 联结子模型的 `relation_type`、`properties`、`upper` 材料；`relation_type` 枚举取自《学习观》关系类型：`constant`（常量映射）、`positive`（正相关）、`negative`（负相关）、`linear`（线性）、`nonlinear`（非线性）、`proportional`（正比）、`inverse`（反比） |
+| 具体推测（输入常量 → 输出常量） | 下层材料（`lower` / `positive` / `negative` / `contrast`）及 `causal.cause/effect`、`align` |
+| 横向扩展（输入 → 中介变量 → 输出） | 子模型 `mediators` 与 `factor` 因素材料 `variables`（须落在 `mediators` 内） |
+| 纵向扩展（下层/中层/上层） | 通过拆分为多个子模型 + `deps` 依赖边表达；`deps.kind ∈ {required, soft}` |
+| 概念对比（对比例组） | 判别子模型 `contrast_set` 与 `contrast` 材料 `align.lower_refs`（恰含两个例子） |
+| 掌握状态记录 | 子模型 `mastery`（可选，学习状态记录） |
+| 靶图版本/状态 | `status ∈ {draft, confirmed, retired}`；每次落库 version |
+
+`TargetGraph` 顶层结构示例：
+
+```json
+{
+  "knowledge_class": "relation_with_context",
+  "submodels": [
+    {
+      "id": "sm1", "role": "input_concept", "name": "输入条件",
+      "model_type": "discriminative",
+      "input_space": {"signal": ["判别信号"], "notes": "输入内涵简述"},
+      "output_space": {"concept": "正概念", "negative": ["负概念"]},
+      "mediators": [], "relation_type": null, "properties": [],
+      "contrast_set": ["负概念"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": {"level": 0, "evidence": []}
+    }
+  ],
+  "deps": [{"from": "sm1", "to": "sm3", "kind": "required"}],
+  "entry": ["sm1"], "exit": ["sm3"],
+  "four_dim": null,
+  "status": "draft"
+}
+```
+
+> `knowledge_class`、`role`、`model_type` 等为工程契约枚举名；其在学习观中的实质分别是：概念判别模型 / 联结模型、输入概念 / 输出概念 / 联结模型位置等。`four_dim` 为四维框架预留字段，不参与 R0–R7 校验。
+
+### 4.2 材料契约 `Material`（九类材料枚举）
+
+| `type` | 《学习观》术语 | 定义要点 | 生成/校验约束 |
+| :-- | :-- | :-- | :-- |
+| `upper` | 上层材料（上料） | 展现输入空间到输出空间的映射规律 | 必须交待 `causal`（原因/结果） |
+| `lower` | 下层材料（下料） | 展现从输入常量到输出常量的对应关系；例子失效时可降低抽象层级 | 必须交待 `causal` |
+| `positive` | 正例 | 输出为正概念 A 的判别例述 | 内容须原词点出 `output_space.concept`；须 `causal`；每个判别子模型 ≥3 条 |
+| `negative` | 负例 | 输出为负概念非 A 的判别例述；写成「现象 b 不是概念 A」 | 须含「不是/不属于」并引用靶图负概念；须 `causal`；每个判别子模型 ≥2 条 |
+| `contrast` | 对比例组 | 两个特定例子 P 与 N 同时形成概念 A/B 边界对照 | `align.lower_refs` 必须恰含两个例子；须 `causal` |
+| `factor` | 因素材料 | 交代输入变量、输出变量、中介变量 | `variables` 必须落在子模型 `mediators` 内 |
+| `relation` | 关系材料 | 交代输出如何随输入改变 | `relation_type` 与靶图子模型一致；内容须写方向/类型关键词 |
+| `property` | 性质材料 | 交代特定类别具有的性质（本质为联结材料） | 随联结子模型槽位生成 |
+| `verify` | 验证材料 | 检验泛化未见情况能力的题；必须是学习材料之外的未见情况 | 不得与已有解释类材料高度重复（M8）；在其它材料生成后再生成 |
+
+`Material` 字段：`material_id / submodel_id / type / title / content / align / causal / variables / relation_type / source(generated|template) / warnings`；元数据（id、所属子模型、类型）由代码强制写入，模型只负责内容。
+
+### 4.3 规则闸（零 Token 纯函数）
+
+#### 靶图校验 R0–R7
+
+| 规则 | 校验内容 |
+| :-- | :-- |
+| R0 | `knowledge_class` 必须为 `concept_only` 或 `relation_with_context` |
+| R1 | 拓扑：id 唯一、`role`/`model_type` 合法（`relation` 必须为联结模型、概念必须为判别模型）；依赖端点存在、`kind ∈ {required, soft}`；`concept_only` 不得含联结模型、`deps` 必须为空、`entry/exit` 等于全部判别模型 id；`relation_with_context` 的联结模型必须同时被输入概念与输出概念指向，`entry/exit` 入度/出度为 0 |
+| R2 | 判别模型必须给 `output_space.negative`，且负概念不得与正概念同名 |
+| R3 | 联结模型必须给合法 `relation_type`（七种关系类型之一） |
+| R4 | 联结模型必须显式给出 `mediators`（可为空数组）；因素材料变量须落在 `mediators` 内（跨材料检查） |
+| R5 | 判别模型 `contrast_set`：`concept_only` 必须给出；否则为空时须在 notes/input_space.notes 写明理由 |
+| R6 | 子模型数量 1–7、`deps` 无环 |
+| R7 | `materials_required` 数组合法、必须含 `verify`；判别模型须含 `upper/positive/negative/verify`，联结模型须含 `upper/factor/relation/verify` |
+
+#### 材料校验 M1–M8
+
+| 规则 | 校验内容 |
+| :-- | :-- |
+| M1 | 每个子模型必备材料类型不得缺失（按 `materials_required` 展开） |
+| M2 | 判别子模型数量下限：`positive ≥ 3`、`negative ≥ 2` |
+| M2b / M3 | 正例须点明所属概念；负例须写成否定句式且引用靶图负概念 |
+| M4 | 对比例组恰含两个特定例子（`align.lower_refs`） |
+| M5 | `positive/negative/contrast/lower/relation` 必须交代 `causal.cause` 与 `causal.effect`（"例子应交代因果"） |
+| M6 | 因素材料变量须属于子模型 `mediators`（代码经 `check_factor_binding` 实现，Issue 规则号记作 R4） |
+| M7 | 关系材料的关系类型与方向须与靶图一致 |
+| M8 | 验证材料不得与正例/负例/对比例组/上下料/关系材料高度相似（bigram Jaccard ≥ 0.8 判重） |
+
+#### 语义评审六维 C1–C6（Critic）
+
+| 维度键 | 规则号 | 评审要点 |
+| :-- | :-- | :-- |
+| `alignment` | C1 | 下上对齐：材料与靶图的学习路径方向一致，上料概念在下层有对应现象 |
+| `causal` | C2 | 因果交代：材料是否交代 cause 与 effect |
+| `contrast` | C3 | 对比例组是否两个特定例子 |
+| `abstraction` | C4 | 抽象层级匹配：不过度抽象也不过度贴地 |
+| `anti_rote` | C5 | 是否诱导记言待学（死记硬背而非判别） |
+| `verify_unseen` | C6 | 验证是否测未见情况 |
+
+六维各打 1–5 分，阈值 3.0：任一维度低分或缺失即产生 C1–C6 Issue，`passed` 为全部达标。
+
+#### `fully_valid` 四条件（orchestrator）
+
+```
+fully_valid = 靶图 status == "ok"
+             且 无 material_issues
+             且 degraded_count == 0
+             且 critic.passed
+```
+
+不满足时链路状态为 `degraded`（不粉饰、不误判为可交付）。
+
+---
+
+## 5. 五步循环的工程实现
+
+### 5.1 描述知识：Architect
+
+- **LangGraph 图**：`generate → validate →` 条件路由：`ok → END`、`repair → validate`、`degrade → END`。`attempt` 计数，修复额度 `max_repair` 默认 2（1 次生成 + 2 次带 Issue 重写），耗尽进入降级。
+- **知识点清洗**（`backend/core/knowledge.py::extract_knowledge`）：进入 pipeline / Architect 前去掉口语请求前缀（「我想学/帮我学/怎么学/请问」等）、首尾标点与引号，抽取待学知识本体；清洗为空回退原句。修复「knowledge=我想学求导法则」污染靶图与落库的问题。
+- **concept_only 一致性确定性纠偏**（`normalize_concept_only_graph`）：LLM 判为 `concept_only` 却带 `deps`/联结模型或错误 `entry/exit` 时，在校验前过滤非判别模型子模型、清空 `deps`、把 `entry/exit` 置为全部判别模型 id；无判别模型时原样交规则闸报错。prompt 第 4 条硬约束同步强调「多规则带依赖应判 `relation_with_context`」。
+- **降级**：`concept_only` 降为单判别模型最小靶图；`relation_with_context` 降为「输入判别 + 输出判别 + 联结模型」三件套。降级后重跑 R0–R7 并**覆盖 issues**（`rule_issues` 反映降级后的真实问题，降级前摘要保留在 `warnings`），避免过期 Issue 落库误导。
+- **三层兜底**：`@with_retry(agent_type="architect")` → 自动重试（最多 2 次，间隔 1s/3s，单次 30s 超时）→ `AgentFallbackHandler._architect_fallback`（返回 `graph=None,status=failed`）。
+- **输出**：`{graph, status(ok|degraded|failed), issues, warnings, attempt}`；`/chat/stream` 与 `/pipeline/run` 共享 `iter_pipeline` 的 `progress/result` 事件。
+
+### 5.2 评估学况：Intake + Diagnostician
+
+#### Intake 学情采集
+
+- 输入：对话（字符串或消息列表）+ 可选既有 `LearnerProfile` + `goal_hint`。
+- 图：`extract`（结构化 LLM 抽 `goal / known / preferred_direction / positive_transfer / negative_transfer / notes`）→ `merge`（纯函数合并：goal 抽取 > 既有 > goal_hint；known/transfer 既并与抽取保序去重；`preferred_direction ∈ {bottom_up,top_down,mixed}`，非法回退 `bottom_up`）。
+- 兜底：LLM 失败回落 `default_profile`（`source=default_prior`），对应第 34 章「连学习者的知识结构（历史信息）也没有，只能将一般人在学习该知识时的普遍状态作为先验信息来实施推测」。
+- 接口：`POST /api/v1/learning/intake`。
+
+#### Diagnostician 学况诊断（七项固定顺序）
+
+| # | 维度键 | 《学习观》七项诊断 | 诊断要点 |
+| :-- | :-- | :-- | :-- |
+| 1 | `learning_misconception` | 学习误区 | 是否出现记言待学：混淆记忆目标与学习目标 |
+| 2 | `learning_preference` | 学习偏好 | 偏好自下学习还是自上学习；偏好哪种下上结合编排顺序 |
+| 3 | `collapse` | 坍缩误区 | 是否出现下层丢失、上层丢失、下上错配 |
+| 4 | `apt_explanation` | 适配解释 | 用什么概念向学习者解释待学知识最适合 |
+| 5 | `prior_knowledge` | 既有知识 | 学习者认知结构对待学知识产生的正迁移/负迁移 |
+| 6 | `apt_split` | 适配拆分 | 如何把待学知识拆成对学习者更友好的子知识 |
+| 7 | `mastery` | 掌握情况 | 学习者对待学知识所建模型的泛化程度 |
+
+- 图：`diagnose`（LLM 结构化输出七项，规范化：乱序重排、未知维度丢弃、重复取首、`severity ∈ {low,medium,high}` 非法归 low、缺项用 `prior_item` 先验补齐标 `missing=True`）→ `advise`（纯函数）。
+- **有验证反馈时**：prompt 拼入 `verification`，要求结合反馈重新推测掌握情况与坍缩维度（第 34 章「有了验证反馈后，要结合验证反馈再次推测」）。
+- **无历史画像时**：全部按一般新手先验补齐，`evidence` 写明「先验」。
+- **advise 输出**：`recommended_direction = LLM 建议 > 画像偏好 > bottom_up`；`material_hints` 依第 34 章「制定材料」的对治规则从非先验条目提炼：
+  - 下层丢失 → 补下层例子与对比例组、降低例子抽象层级；
+  - 上层丢失 → 供验证材料并引导接触上层/上层判据；
+  - 下上错配 → 核对上料判据与下层例子的对应关系；
+  - 概念混淆 / 负迁移 → 增加对比例组、外延对比、特征对比；
+  - 记言待学 → 用验证材料测未见情况，明确目标不是记住讲解；
+  - 掌握情况中高 → 优先补充验证材料。
+- **接口**：`POST /api/v1/learning/diagnose`。
+
+### 5.3 制定材料：MaterialSmith + Critic
+
+**MaterialSmith（槽位并行 fan-out）**
+
+- 图：`plan → generate_explain → generate_verify → validate`。
+- `plan_slots`：按「子模型 × `materials_required` × 数量下限」展开槽位（正例 3、负例 2、其余 1），`material_id = mat_{submodel}_{type}_{index}`；学习材料按模型（子模型）分开组织，避免 A 的例子和 B 的例子混在一起。
+- 两阶段：先并行生成非 `verify` 的 explain 材料（`asyncio.Semaphore(6)`），再把已有材料摘要交给 `verify` 槽位生成，防止验证题照抄学习材料（学习的验证材料必须是学习材料之外的未见情况）。
+- 单槽位：LLM 输出 → 规整元数据 → `validate_material` 单条校验；不合法带 Issue 重写 ≤2 次；仍不合法落 `template_fallback`（`source=template`，计入 `degraded_count`）。
+- 整组校验：`validate_materials` 跑 M1–M8；`slot_count` 为槽位总数。
+
+**Critic（六维语义评审）**
+
+- 图：`score`（结构化 LLM，只认固定六键；缺失/bool 按 0 分计并记 `missing`）→ `judge`（逐维比较阈值 3.0，低分/缺失产出 C1–C6 Issue，`passed = not issues`）。
+- 评审不可用时一律 `passed=False`（宁可不交付，不可误放行）。
+
+**材料对治（第 34 章「制定材料」）**
+
+| 学习者状态 | 对治方向 | 系统承接 |
+| :-- | :-- | :-- |
+| 概念混淆 | 增加对比例组、外延对比、特征对比 | `contrast` 槽位 + Critic C3 |
+| 上层丢失 | 提供验证材料让其意识目标不是记住例子，同时引导接触上层材料 | `verify` + `upper` + Coach 反馈 |
+| 下层缺失 / 例子失效 | 补下层例子、降低例子抽象层级 | `lower`/`positive`/`negative` + 提示词 |
+| 已掌握某子知识 | 拆成该子知识加其他子知识，形成正迁移 | 靶图子模型拆分 + Intake 正迁移记录 |
+
+### 5.4 继承模型：Coach（五阶段状态机会话）
+
+《学习观》第 34 章：「继承模型」指正确使用学习材料在脑中重建待学知识；围绕可泛化模型；按模型组织材料；下上维度决定编排顺序（**例规编排** = 先下层后上层，对应 `bottom_up`；**规例编排** = 先上层后下层，对应 `top_down`）。
+
+- **纯状态机（不耗 LLM）**：LangGraph `organize → schedule → step → (advance → step | END)`。
+  - `organize`：按 `deps` 做 Kahn 拓扑排序（同层保声明顺序，有环兜底补尾）；材料按 `submodel_id` 分组，孤儿材料丢弃。
+  - `schedule`：每个子模型按固定五阶段展开：
+
+| 阶段 | 标签 | 材料/指令要点 |
+| :-- | :-- | :-- |
+| `orient` | 定向 | 无材料，给方向引导：`bottom_up` 先看例子从例子归纳；`top_down` 先看上层规则再用例子核对 |
+| `demonstrate` | 示范 | `bottom_up` 先下料后上料；`top_down` 先上料后下料 |
+| `practice` | 练习 | 引用 `verify` 验证材料，先写推测过程再对照 |
+| `variant` | 变式 | 优先 `contrast`，否则 `lower`；换情境判断是否误用或只记住原例 |
+| `feedback` | 反馈 | 回看 `upper`；合上材料口述输入内涵/输出内涵/映射规律三个表述（判别模型用固定格式） |
+
+- `CoachSession`：基于 plan 的游标分步器（`current/advance/finished/progress/to_dict/from_dict`）。
+- 材料分层常量：`UPPER_TYPES={upper,factor,relation,property}`（规则/规类）、`LOWER_TYPES={lower,positive,negative,contrast}`（例子/例类）、`VERIFY_TYPES={verify}`。
+- 方向优先级：显式 `direction` > `diagnosis.recommended_direction` > `bottom_up`。
+- **接口**：`POST /api/v1/learning/coach/session`（返回 plan + session + current_stage）；`POST /api/v1/learning/coach/session/stream`（SSE：`session → stage×N → done`）。
+
+### 5.5 验证模型：Examiner
+
+《学习观》第 34 章「验证模型」硬性要求：记忆所验证的是重现已见情况的能力，学习所验证的是泛化未见情况的能力；学习的验证材料必须是学习材料之外的未见情况；任何知识都是下上双层结构，要验证是否出现知识坍缩；掌握情况要靠验证材料评估，而非复述三个表述。
+
+- 图：`generate → grade → summarize`。
+  - `generate`：结构化 LLM 为每个子模型出一题 `{submodel_id, question, expected_answer, reasoning, kind}`；按靶图子模型顺序整理，每个子模型取第一题，漏项用模板未见情境题补齐；`kind ∈ {learn, memory}`，禁止「复述定义」类记忆题。
+  - `grade`：仅在提供答案时判分。先 `rule_grade`（规范化后相同/互相包含 → 1.0，否则按期望答案 bigram 召回率）；`learn` 题若注入 `judge_llm`，用 LLM 评分并限幅 0~1（排除 bool），judge 异常退回规则分并追加提示。
+  - `summarize`：通过阈值 0.6 → `passed_submodels / failed_submodels`；均分与 `generalization_level`：
+    - 未作答 → `pending`；
+    - 只有记忆题（`learn_items == 0`）→ `none`（重现 ≠ 学会，附 `no_learn_item` 标签）；
+    - 否则均分 ≥0.85 `high` / ≥0.6 `medium` / ≥0.3 `low` / 否则 `none`；
+    - `failure_tags = <sid>:failed`。
+- 兜底：LLM 失败返回空 `pending` 报告（不能把未验证当学会）。
+- **接口**：`POST /api/v1/learning/verify`。
+
+### 5.6 复诊与回环：Replanner
+
+《学习观》第 34 章：获得验证反馈后，流程回到「评估学况」，重新进入「评估学况 → 制定材料 → 继承模型 → 验证模型」循环，直至所建知识的泛化能力达标。
+
+- 图：`classify`（无失败子模型直接返回，不耗 Token；否则 LLM 为每个失败子模型归类失败类型，未知类型/漏项按规则兜底记言待学）→ `decide`（纯函数）。
+- 失败类型（六种）：
+
+| 键 | 术语 | 含义 | 决策倾向 |
+| :-- | :-- | :-- | :-- |
+| `rote_memory` | 记言待学 | 混淆记忆目标与学习目标，只会复述讲解/背例子 | 改材料 |
+| `lower_lost` | 下层丢失 | 缺具体例子/下层材料，遇到具体现象辨认不出 | 改材料 |
+| `upper_lost` | 上层丢失 | 只记住例子，不知道例子要说明的上层判据/映射规律 | 改材料 |
+| `mismatch_lower_upper` | 下上错配 | 上料判据与其下层例子不对应 | 重拆靶图 |
+| `mismatch_judge_relation` | 判联错配 | 联结模型关系类型/方向与两端判别模型或材料对不上 | 重拆靶图 |
+| `encoding_burden` | 编码繁重 | 符号/术语/步骤负担压过理解（拆分过细或表述难记） | 重拆靶图 |
+
+- `decide` 条件回环规则：
+  1. 无失败：`pending → continue / next_step=examiner`（先完成验证）；否则 `continue / done`（达标保持）。
+  2. 失败类型含 `{下上错配, 判联错配, 编码繁重}` 任一 → `rebuild_graph`（`next_step=architect`），即使并列也按错配类重拆。
+  3. 主导失败类型在 `failure_history` 末尾连续出现（本次 + 历史 ≥2 次）→ `rebuild_graph`（材料反复不过说明拆错）。
+  4. 其余 → `rematerialize`（`next_step=material_smith`），附 `material_hints`。
+- 兜底：LLM 失败走 `rule_classify`（默认记言待学）后走同一 `decide`。
+- **接口**：`POST /api/v1/learning/replan`。
+- **回环编排现状**：系统当前提供五个 Agent 的独立接口与 `/learning/coach/session/stream` 等组合；`/learning/replan` 返回 `action/strategy/next_step/material_hints`，回环到「评估学况 → 制定材料」的自动编排尚未串联为单一后台循环（见第 10 节已知边界）。
+
+---
+
+## 6. 统一入口、接口与前端
+
+### 6.1 统一入口（`/api/v1/chat/stream`，SSE）
+
+1. **前置拦截（零 Token）**：五类社交/元场景整句精确匹配返回模板——问候、感谢、道别、身份询问、功能询问；命中直接推 `token` + `done`（并记录对话历史）。
+2. **多轮记忆**：同 session 有历史时先推 `history` 事件（`turn_count/summary/recent`）；数据库 `chat_sessions/chat_messages` 落库 + Checkpointer 会话记忆图双写；`_record_turn` 失败不阻断 SSE 流。
+3. **LLM 意图路由**：带历史摘要与最近 4 条对话，输出 `full_pipeline / build_graph / materials / review / clarify`；异常或非法 label 降级 `full_pipeline`。
+4. **分发**：
+   - `full_pipeline`：`pipeline_plan`（三步计划）→ `progress`（architect/material_smith/critic）→ `result`（含 `fully_valid/run_id` 等，落库）→ `done`；知识点先经 `extract_knowledge` 清洗。
+   - `build_graph`：`progress(architect)` → `result`（只跑 Architect，同样清洗知识点）。
+   - `materials / review`：`guidance`（引导到 `/api/v1/pipeline/run`）。
+   - `clarify`：`guidance` 追问。
+
+SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`、`guidance`、`token`、`history`、`error`、`done`；Coach 流为 `session`、`stage`、`done`。
+
+### 6.2 REST 接口总表
+
+| 分组 | 方法与路径 | 鉴权 | 说明 |
+| :-- | :-- | :-- | :-- |
+| 认证 | `POST /api/v1/auth/register` | 否 | 注册 learner（用户名/邮箱唯一校验） |
+| 认证 | `POST /api/v1/auth/login` | 否 | 签发 JWT（access_token/role/user_id） |
+| 认证 | `GET /api/v1/auth/me` | 是 | 当前用户与租户信息 |
+| 统一入口 | `POST /api/v1/chat/stream` | 是 | 统一 AI 助手 SSE 流式对话 |
+| 统一入口 | `GET /api/v1/chat/history/{session_id}` | 是 | 会话摘要/轮数/消息列表 |
+| 全链路 | `POST /api/v1/pipeline/run` | 是 | 一次跑 Architect→MaterialSmith→Critic 并落库 |
+| 全链路 | `GET /api/v1/pipeline/runs?limit=20` | 是 | 当前租户运行历史（最新在前） |
+| 学情采集 | `POST /api/v1/learning/intake` | 是 | 对话 → LearnerProfile |
+| 学况诊断 | `POST /api/v1/learning/diagnose` | 是 | 靶图(+画像/验证) → 七项 Diagnosis |
+| 学习执行 | `POST /api/v1/learning/coach/session` | 是 | 材料集 → 五阶段会话计划（JSON） |
+| 学习执行 | `POST /api/v1/learning/coach/session/stream` | 是 | 五阶段会话 SSE |
+| 验证模型 | `POST /api/v1/learning/verify` | 是 | 出题 + 判分 + 泛化度分级 |
+| 复诊 | `POST /api/v1/learning/replan` | 是 | 失败归类 + 条件回环决策 |
+| 健康检查 | `GET /health` | 否 | 服务状态 |
+| MCP | `/mcp/graphs/mcp`、`/mcp/rules/mcp` | — | Streamable HTTP MCP Server |
+
+统一响应中 `learning/*` 均带回 `learner_id=current_user.user_id`。
+
+### 6.3 前端（复用课件 09 章架构并学诊化）
+
+| 路由 | 视图 | 功能 |
+| :-- | :-- | :-- |
+| `/login` | `LoginView.vue` | learner/teacher/admin 登录（表单+回车提交，错误展示 `detail`） |
+| `/dashboard` | `DashboardView.vue` | 三入口卡片：AI 学诊助手 / 全链路 / 学习会话 |
+| `/chat` | `views/chat/UnifiedChatView.vue` | 统一入口 SSE：渲染路由决策卡片、三步计划、进度、结果摘要（fully_valid/材料数/critic）、引导、token；会话历史加载与新会话 |
+| `/pipeline` | `views/pipeline/PipelineView.vue` | 输入待学知识跑全链路、结果详情（靶图/材料/Critic）与历史运行表 |
+| `/learning` | `views/learning/LearningView.vue` | ①靶图/材料 → ②Intake → ③七项诊断 → ④Coach 五阶段（SSE 收齐后游标浏览）→ ⑤Examiner 出题/作答/判分 → ⑥Replanner 复诊 |
+
+前端工程要点：
+- **代理**：`vite.config.ts` dev 端口 3000，`/api` 代理到 `http://localhost:8000`；Axios 实例 `baseURL=/api/v1`，请求拦截器从 `localStorage.ld_token` 注入 `Authorization: Bearer`，401 清 token 并跳 `/login`；路由守卫未登录跳 `/login?redirect=...`。
+- **SSE 直连**：`api/sse.ts` 用 `fetch + ReadableStream` 逐行解析 `data:{...}`，直连 `VITE_API_BASE_URL`（默认 `http://localhost:8000`），绕过代理缓冲；带 Bearer token 与 `Accept: text/event-stream`。
+- **状态**：Pinia `useAuthStore` 管理 token/userId/role；页面为组合式 API。
+- **联调**：`scripts/verify_frontend.py` 7 项检查（前端页面、代理登录、`/auth/me`、`/pipeline/runs`、`/learning/coach/session`、SSE `/chat/stream`「你好」、SSE Coach 流）全部 PASS；浏览器实测登录与四个页面正常。
+
+---
+
+## 7. 数据、配置与基础设施
+
+### 7.1 PostgreSQL 表
+
+| 表 | 用途 | 关键字段 |
+| :-- | :-- | :-- |
+| `users` | 用户与权限 | `tenant_id/username/email/password_hash(bcrypt)/role(learner|teacher|admin)/is_active` |
+| `target_graphs` | 渐构靶图（Architect 产物） | `knowledge/knowledge_class/status(draft|confirmed|retired)/version/graph(JSONB)/rule_issues(JSONB)` |
+| `material_sets` | 材料集（MaterialSmith + Critic 产物） | `target_graph_id/materials(JSONB)/critic_report(JSONB)/slot_count/degraded_count/fully_valid` |
+| `pipeline_runs` | 全链路运行记录 | `knowledge/target_graph_id/material_set_id/status(running|succeeded|failed|degraded)/fully_valid/duration_ms/error` |
+| `chat_sessions` | 对话会话摘要 | `thread_id(user_{uid}_session_{sid}) 唯一/summary/turn_count/last_label` |
+| `chat_messages` | 对话消息 | `thread_id/role(user|assistant)/content/label/metadata` |
+
+- 三大约定：UUID 主键、`tenant_id` 多租户隔离、`created_at/updated_at` 时间戳（触发器自动刷新）。
+- `run_migrations()` 启动时幂等补丁 8 条（只增不删）；全新建库由 `scripts/init_db.sql` 在 docker 首次启动执行；`seed_data.py` 幂等灌入测试账号 learner/teacher/admin。
+
+### 7.2 docker-compose 与端口
+
+| 服务 | 容器 | 宿主端口 | 说明 |
+| :-- | :-- | :-- | :-- |
+| PostgreSQL 15 | `ld_postgres` | 5433→5432 | 主数据库（5432 已占用故隔离） |
+| Milvus 2.4 + etcd + MinIO | `ld_milvus/ld_etcd/ld_minio` | 19531→19530 | 向量库预置；当前靶图检索用 PG ILIKE，尚未接入向量召回 |
+| Attu | `ld_attu` | 30000→3000 | Milvus 可视化管理 |
+
+### 7.3 配置与模型调用
+
+- 配置中心 `backend/config.py :: Settings`：读取 `.env.local`（`db_* / milvus_* / deepseek_* / jwt_* / langfuse_* / app_* / log_level / default_tenant_id`）；必填项 DB 用户/密码、DeepSeek Key、JWT Secret。
+- `llm_factory`：按 Agent 路由到 `deepseek-chat`（`architect/material_smith/critic/intent/summarize/intake/diagnostician/examiner/replanner`），温度 0，`max_retries=0`（重试统一由 `retry.py` 管），`trust_env=False` 绕过系统代理，结构化输出走 `function_calling`。
+- `retry.py` 三层兜底：自动重试（`LLMAPIError/DatabaseError/TimeoutError/ConnectionError` 可重试，`InvalidInputError/AuthenticationError` 立即抛出；最多 2 次重试，1s/3s）→ Agent 级专项降级 → 系统级兜底结构。
+- 安全：JWT Bearer 认证、bcrypt 密码哈希、接口级 `get_current_user` 依赖注入。
+
+### 7.4 MCP 工具层
+
+- 两个 FastMCP Server：
+  - `LearningDiagnoser-GraphSearch`（`backend/mcp/graph_search_server.py`）：`search_target_graphs` —— PostgreSQL `target_graphs` ILIKE 检索 + 租户隔离 + top_k≤20。
+  - `LearningDiagnoser-RuleCheck`（`backend/mcp/rule_check_server.py`）：`validate_target_graph`（R0–R7）、`validate_materials`（M1–M8）→ `{valid, issue_count, issues}`。
+- 主进程挂载：模块级 `streamable_http_app()` + lifespan 嵌套 `session_manager.run()`，挂载 `/mcp/graphs` 与 `/mcp/rules`（端点 `/mcp/graphs/mcp`、`/mcp/rules/mcp`）。
+- 通用 Client（`backend/mcp/client.py`）：JSON-RPC 2.0 `call_mcp_tool / list_mcp_tools`，单 TextContent 自动解包为 dict。
+
+### 7.5 可观测性（Langfuse）
+
+- 配置驱动：`LANGFUSE_ENABLED=true` 且 public/secret key 非空才启用；未启用/SDK 不可用全部退化为 Noop（不 import、不触网、零开销）。
+- 统一入口每轮一条 trace：`turn_trace`（`propagate_attributes(user_id, session_id, tags, trace_name)` + 根 chain observation）包住整轮；子 span 记 `routing / pipeline / build_graph`；收尾 `update(output/metadata)`，全链路 `fully_valid` 回写 score（1.0/0.0）。
+
+---
+
+## 8. 质量保障与验证
+
+- **自动化测试**：`pytest -q` → **202 passed**（阶段 F 基线 180 + 阶段 G 修复测试 22）。
+  - 规则层：`test_rules.py`（R0–R7 与材料规则样例，含 M2b/数量下限）。
+  - Agent 层：`test_architect.py`（14）、`test_material_smith.py`、`test_critic.py`、`test_intake.py`（8）、`test_diagnostician.py`（8）、`test_coach.py`（9）、`test_examiner.py`（9）、`test_replanner.py`（10），全部以注入 Fake LLM 离线运行。
+  - 核心与基础：`test_knowledge.py`（15）、`test_orchestrator.py`、`test_retry.py`、`test_llm_factory.py`、`test_memory.py`、`test_observability.py`、`test_config.py`、`test_logger.py`、`test_exceptions.py`、`test_db.py`、`test_chat_memory.py`、`test_chat_store.py`。
+  - 接口与集成：`test_api.py`、`test_auth.py`、`test_integration_chat.py`、`test_unified_chat_history.py`、`test_unified_chat_route.py`、`test_unified_chat_stream.py`、`test_mcp_tools.py`、`test_mcp_integration.py`。
+- **阶段 G 缺陷修复验证**：
+  1. 知识点清洗：`extract_knowledge` 去请求前缀/标点，统一入口与编排双入口生效；
+  2. Architect concept_only 一致性：校验前规范化 + prompt 硬约束，带 deps/错误 entry-exit 首次即通过；
+  3. 降级后重检：降级图合法时 `issues=[]`，仍非法时只保留降级后的真实 Issue。
+- **前端构建与联调**：`npm run build` 成功（1694 modules）；`scripts/verify_frontend.py` 7 项全 PASS；真实浏览器验证登录、Dashboard、AI 学诊助手（SSE「你好」）、全链路历史、学习会话 Coach 五阶段切换。
+
+---
+
+## 9. 与 M0 旧稿（`docs/AI学诊助手设计方案.md`）的差异
+
+| 维度 | M0 旧稿（docs/） | 重建后的 v2.0（本文） |
+| :-- | :-- | :-- |
+| 代码形态 | `src/learningdiagnoser` 单包 + legacy/ 归档 | `backend/`（分层包）+ `frontend/`（学诊前端） |
+| Agent 范围 | 聚焦 Architect / MaterialSmith / Critic 三专家 + 评测闭环 | 补齐第 34 章八角色（+Intake/Diagnostician/Coach/Examiner/Replanner）+ 意图路由 + 对话记忆 |
+| 产品入口 | CLI/脚本为主 | FastAPI + 统一入口 SSE + Vue3 前端四页面 |
+| 记忆与上下文 | 无多轮会话 | `chat_sessions/chat_messages` + Checkpointer + `history` 事件 |
+| 工具与观测 | 无 | MCP 工具层双 Server + Langfuse 可观测（Noop 兜底） |
+| 学习闭环 | 只覆盖「描述知识/制定材料」 | 五步循环全部落成 Agent 与 `/api/v1/learning/*` 接口 |
+| 规则与纠偏 | R0–R7 / M1–M8 / C1–C6 基础契约 | 增加 concept_only 规范化、降级后重检、知识点清洗、三层重试兜底 |
+
+---
+
+## 10. 已知边界与后续演进（不粉饰）
+
+1. **回环编排尚未自动串联**：Replanner 输出 `next_step`（architect/material_smith/examiner/done），但当前未在服务端自动驱动「复诊 → 评估学况 → 制定材料 → Coach → 验证」；前端 LearningView 展示决策，`failure_history` 需调用方累积。
+2. **学习会话状态未落库**：LearnerProfile、Diagnosis、Coach 会话、VerificationReport 目前是接口返回/前端内存态，未建学习会话表。
+3. **真实 LLM 端到端未全自动回归**：202 条单测用 Fake LLM 覆盖；真实 DeepSeek 全链路（含「求导法则」`fully_valid=true` 复核）需消耗额度人工验证；真实模型可能仍出现 knowledge_class 误判，规范化只能纠偏不能保证语义最优。
+4. **知识点清洗为前缀规则表**：覆盖常见口语，非常规表达可能不彻底。
+5. **工程枚举与《学习观》术语并存**：`knowledge_class`、`concept_only` 等为工程契约枚举；失败类型展示文案已统一采用《学习观》原词「记言待学」（枚举键 `rote_memory`）。
+6. **检索与向量能力未接入**：MCP `search_target_graphs` 为 PG ILIKE；Milvus 已随 compose 预置但未用于靶图/材料召回。
+7. **前端健壮性**：Element Plus 全量引入主 chunk >1.1MB；SSE 回复中的 Markdown 加粗未渲染；无 `vue-tsc` 模板类型门禁与 Playwright E2E。
+8. **生成与评审同源**：MaterialSmith 与 Critic 同用 DeepSeek，通过低温度 + 独立 prompt + 规则闸缓解同源偏见；429 固定退避未读取 `Retry-After`。
+
+---
+
+## 附录 A 术语对照表（《学习观》 ↔ 代码标识）
+
+| 《学习观》术语 | 代码字段 / 枚举 |
+| :-- | :-- |
+| 待学知识 | `knowledge`（经 `extract_knowledge` 清洗） |
+| 判别模型 | `model_type="discriminative"` |
+| 联结模型 | `model_type="associative"` |
+| 输入概念 / 输出概念 | `role="input_concept" / "output_concept"` |
+| 联结模型位置 | `role="relation"` |
+| 输入/输出空间 | `input_space` / `output_space`（正概念 `concept`、负概念 `negative`） |
+| 关系类型（七种） | `relation_type ∈ {constant, positive, negative, linear, nonlinear, proportional, inverse}` |
+| 中介变量 | `mediators` / 因素材料 `variables` |
+| 对比概念集 | `contrast_set`（对比例组 `align.lower_refs`） |
+| 上层材料（上料）/ 下层材料（下料） | `upper` / `lower` |
+| 正例 / 负例 | `positive` / `negative` |
+| 对比例组 | `contrast` |
+| 因素材料 / 关系材料 / 性质材料 | `factor` / `relation` / `property` |
+| 验证材料（未见情况） | `verify` |
+| 自下学习 / 自上学习 | `direction="bottom_up"` / `"top_down"` |
+| 例规编排 / 规例编排 | `bottom_up`（先例后规）/ `top_down`（先规后例） |
+| 知识坍缩（下层丢失/上层丢失/下上错配） | `collapse` 诊断条目；失败类型 `lower_lost/upper_lost/mismatch_lower_upper` |
+| 记言待学 | 诊断 `learning_misconception`；失败类型 `rote_memory` |
+| 判联错配 / 编码繁重 | `mismatch_judge_relation` / `encoding_burden` |
+| 正迁移 / 负迁移 | `positive_transfer` / `negative_transfer` |
+| 泛化程度 | `generalization_level ∈ {pending, none, low, medium, high}` |
+| 记忆所验证的能力 / 学习所验证的能力 | `kind="memory"` / `kind="learn"` |
+| 下上对齐 | Critic `alignment`（C1） |
+
+## 附录 B 关键文件地图
+
+| 能力 | 文件 |
+| :-- | :-- |
+| 靶图规则 R0–R7 | `backend/rules/target_graph_rules.py` |
+| 材料规则 M1–M8 | `backend/rules/material_rules.py`、`backend/rules/material.py`、`backend/rules/issue.py` |
+| 描述知识 | `backend/agents/architect/{graph,nodes,prompts,state}.py` |
+| 评估学况 | `backend/agents/intake/*`、`backend/agents/diagnostician/*` |
+| 制定材料 | `backend/agents/material_smith/*`、`backend/agents/critic/*` |
+| 继承模型 | `backend/agents/coach/{graph,nodes,prompts,session,state}.py` |
+| 验证模型 | `backend/agents/examiner/*` |
+| 复诊回环 | `backend/agents/replanner/*` |
+| 编排 / 兜底 / 模型 | `backend/core/{orchestrator,retry,llm_factory,knowledge,memory,observability}.py` |
+| 统一入口 / 接口 | `backend/api/v1/{unified_chat,pipeline,learning,auth}.py`、`backend/api/router.py` |
+| 数据与迁移 | `backend/db/{migrations,pipeline_store,chat_store,seed}.py`、`scripts/init_db.sql` |
+| MCP | `backend/mcp/{graph_search_server,rule_check_server,client}.py` |
+| 前端 | `frontend/src/{api,stores,router,views,components}/` |
+| 测试与联调 | `tests/`（29 个文件）、`scripts/verify_frontend.py` |

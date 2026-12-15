@@ -7,7 +7,7 @@ from typing import Any
 
 # 名册规定的六种失败类型
 FAILURE_TYPES: tuple[tuple[str, str], ...] = (
-    ("rote_memory", "记言当学"),
+    ("rote_memory", "记言待学"),
     ("lower_lost", "下层丢失"),
     ("upper_lost", "上层丢失"),
     ("mismatch_lower_upper", "下上错配"),
@@ -20,7 +20,7 @@ SYSTEM_PROMPT = """你是学诊 LearningDiagnoser 的「复诊」Agent（Replann
 任务：根据【验证报告】（可选【诊断】），判断每个「验证未通过的子模型」属于哪种失败类型，作为改方依据。
 
 失败类型枚举（failure_type 必须逐字取下列英文 key）：
-- rote_memory              记言当学：把学习目标当成记忆目标，只会复述讲解或背例子
+- rote_memory              记言待学：把学习目标当成记忆目标，只会复述讲解或背例子
 - lower_lost               下层丢失：缺具体例子 / 下层材料，遇到具体现象辨认不出
 - upper_lost               上层丢失：只记住例子，不知道例子要说明的上层判据 / 映射规律
 - mismatch_lower_upper     下上错配：上料判据与其下层例子不对应（例子证明的不是判据说的）

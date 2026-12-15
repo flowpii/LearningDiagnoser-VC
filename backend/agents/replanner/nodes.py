@@ -69,7 +69,7 @@ def _failure_item(sid: str, ftype: str, reason: str) -> dict[str, Any]:
 
 
 def rule_classify(verification: dict[str, Any]) -> list[dict[str, Any]]:
-    """规则兜底分类（LLM 不可用 / LLM 漏项时）：失败题按记言当学处理。"""
+    """规则兜底分类（LLM 不可用 / LLM 漏项时）：失败题按记言待学处理。"""
     failed = [str(s) for s in (verification.get("failed_submodels") or [])]
     items = {
         str(i.get("submodel_id")): i
@@ -80,9 +80,9 @@ def rule_classify(verification: dict[str, Any]) -> list[dict[str, Any]]:
     for sid in failed:
         item = items.get(sid) or {}
         if item.get("kind") == "memory":
-            reason = "失败题为记忆复述题：按记言当学处理"
+            reason = "失败题为记忆复述题：按记言待学处理"
         else:
-            reason = "规则兜底：无法判断具体失败类型，默认按记言当学处理"
+            reason = "规则兜底：无法判断具体失败类型，默认按记言待学处理"
         out.append(_failure_item(sid, "rote_memory", reason))
     return out
 
@@ -125,7 +125,7 @@ async def classify_node(state: ReplannerState) -> dict[str, Any]:
     for sid in failed:
         items.append(
             got.get(sid)
-            or _failure_item(sid, "rote_memory", "LLM 未分类该子模型，按记言当学兜底")
+            or _failure_item(sid, "rote_memory", "LLM 未分类该子模型，按记言待学兜底")
         )
     return {"failure_items": items}
 
