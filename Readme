@@ -714,6 +714,50 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：`npm run build` 成功（1694 modules，新增 3 个异步页面 chunk 与 sse 公共 chunk）；前端三个学诊页面与全部后端接口对接完成。
 
+## 节点 F8 · 前后端联调测试（vite proxy + SSE + 真实登录）
+
+**节点目标**：启动真实后端 uvicorn :8000 与前端 vite dev :3000，验证三条链路：① 经 vite proxy `/api` 的真实登录 + JWT 鉴权访问受保护接口；② SSE 直连后端（绕过代理缓冲）的统一入口对话与 Coach 五阶段会话流；③ 前端页面可访问。把联调固定成可复跑脚本。
+
+**踩坑与修正**：系统 `python` 指向 Anaconda base（无 uvicorn）→ 必须用项目环境 `C:\ProgramData\Anaconda3\envs\edu_agent\python.exe` 启动；后端真实登录依赖 PostgreSQL（docker ld_postgres 映射 5433）与 seed 账号，启动时迁移 8 条幂等运行成功。
+
+**具体动作**：新增 `scripts/verify_frontend.py`（httpx，7 项检查：GET / 页面、proxy 登录 learner、proxy /auth/me、proxy /pipeline/runs、proxy /learning/coach/session 五阶段、SSE 直连 /chat/stream 「你好」→ token+done、SSE 直连 /learning/coach/session/stream → session+stage×5+done）；实跑：启动 `python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000` 与 `frontend/npm run dev -- --host 127.0.0.1`，执行 `python scripts/verify_frontend.py`。
+
+**成果**：联调 7 项全部 PASS（frontend dev page / proxy login role=learner / /auth/me / /pipeline/runs / coach/session stages=5 / SSE chat/stream events=[token, done] / SSE coach/session/stream stages=5 events=7）；pytest 回归 180 passed。
+
+## F 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 180 passed（阶段 E 136 → F 阶段 +44：F1 8 + F2 8 + F3 9 + F4 9 + F5 10） |
+| Agent 名册补齐 | Intake（b3f0d0b）、Diagnostician（bf38f00）、Coach（175b0d8）、Examiner（53ae201）、Replanner（7ef9746），加上 B 阶段 Architect / MaterialSmith / Critic 八角色齐全 |
+| 学习闭环接口 | backend/api/v1/learning.py：POST /intake、/diagnose、/coach/session、/coach/session/stream(SSE)、/verify、/replan（全部 JWT） |
+| 前端骨架 | frontend/（Vue3 + Vite 5 + Element Plus + Pinia + Router + Axios）：登录/守卫/AppLayout/Dashboard（fbbf950） |
+| 前端学诊页面 | UnifiedChatView（SSE 全事件渲染）、PipelineView（全链路+历史）、LearningView（Intake→诊断→Coach 五阶段→验证→复诊）（c1567e3） |
+| 前后端联调 | scripts/verify_frontend.py：proxy 登录 + 受保护接口 + SSE 直连 7 项全 PASS |
+| 构建验证 | `npm run build` 成功（1694 modules） |
+| Git 提交 | F1 b3f0d0b、F2 bf38f00、F3 175b0d8、F4 53ae201、F5 7ef9746、F6 fbbf950、F7 c1567e3、F8 本次提交 |
+
+#d 阶段 F 已知缺口（不粉饰）
+
+1. **联调脚本未自动化进 pytest**：`scripts/verify_frontend.py` 需人工先启动 uvicorn + vite dev（依赖本地 docker PostgreSQL 与 seed 账号），不在 `pytest -q` 里；CI 无数据库/无 dev server 时不会跑。
+2. **浏览器 UI 交互未做自动化**：联调覆盖 HTTP/SSE 协议层（登录、代理、流解析），页面渲染与点击未跑 E2E（无 Playwright）；前端仅 `npm run build` 通过，未装 vue-tsc 做完整模板类型检查。
+3. **LLM 路径联调未覆盖**：联调只跑了零 Token 路径（「你好」前置拦截）与纯规则路径（Coach），未端到端调真模型跑 Intake/Diagnostician/Examiner/Replanner 与全链路（依赖 DeepSeek 额度，单 Agent 层已用 fake LLM 单测覆盖）。
+4. **学习会话状态未落库**：LearningView 的五阶段会话/画像/诊断/验证/复诊为前端会话内状态，未持久化（无学习会话表），换页需重跑；Replanner 的 failure_history 也未在前端跨轮累积。
+5. **前端构建 chunk 过大**：Element Plus 全量引入，主 chunk >1.1MB（gzip 374KB）；后续可按需引入或 manualChunks 切分。
+6. **全链路/学习会话未能控制成本**：PipelineView 的「运行全链路」直接调真模型，耗时数十秒，未做取消/进度流（已有 /chat/stream 流式替代）。
+
+#e 阶段 F 复跑命令
+
+```
+python -m pytest -q                                   # 180 passed
+# 前端构建
+cd frontend && npm install && npm run build           # dist 产物
+# 前后端联调（需 docker ld_postgres 已启动 + .env.local 配置）
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+cd frontend && npm run dev -- --host 127.0.0.1        # http://127.0.0.1:3000
+python scripts/verify_frontend.py                     # 7 项全 PASS
+```
+
 
 
 
