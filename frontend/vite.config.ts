@@ -13,4 +13,19 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // 主 chunk 拆分：Element Plus / Vue 运行时各成独立 chunk，避免单包过大
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('element-plus')) return 'vendor-element-plus'
+          if (id.includes('/@vue/') || id.includes('/vue/') || id.includes('vue-router') || id.includes('pinia')) {
+            return 'vendor-vue'
+          }
+          return 'vendor'
+        },
+      },
+    },
+  },
 })

@@ -923,3 +923,41 @@ cd frontend; npm run build
 3. 知识结构 `source_graph` 只存最近一次靶图，无版本历史；学习者表述更新不会自动触发旧靶图失效或重新拆解。
 4. 知识/信息判别依赖 LLM 路由 label；规则层未做硬判；Markdown 仅支持行内加粗/斜体/代码。
 5. 前端仍无 `vue-tsc` 模板类型门禁与 Playwright E2E；真实 DeepSeek 端到端需人工复核。
+
+## 步骤 1–7 整改台账（前端收敛与工程收尾）
+
+| 步骤 | 内容 | 验收结果 |
+| :-- | :-- | :-- |
+| 0 自查基线 | 输出 `docs/页面接口对照表.md`：路由/按钮/数据源清单，标出 LearningView 与 LearningSessionView 消费 API 与旧接口 | 对照表存在 |
+| 1 收敛入口 | 删除 `LearningView.vue`/`PipelineView.vue`；路由仅剩 登录/我的诊断/统一对话/学习会话/知识档案（+ 调试视图 `role ∈ {teacher, admin}` 守卫）；`DashboardView` 单一入口「我的诊断」（有进行中会话列 GET /sessions，无会话显示新建引导） | `npm run build` 通过 |
+| 2 靶图画布 | `TargetGraphCanvas.vue` 可嵌入组件（props: graph/session/materials，emit saved/select）：上层=概念+映射规律、下层=常量+具体推测、横向扩展 mediators 链；常驻 LearningSessionView 右侧；系统初稿（灰底只读）与学习者表述（可编辑）分层，PUT formulation 就地更新；mastery 角标；阶段横幅来自 session state | 浏览器验证通过 |
+| 3 会话流式增量 | LearningSessionView 改为 step 事件逐条插入事件流（不做批量缓冲）；verify 答题提交后 replan 失败类型用原书词（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重）；rematerialize/rebuild_graph 转场可见时间线标注「回到评估学况/描述知识」 | 浏览器验证通过 |
+| 4 渐构段落渲染 | `JianggouParagraph.vue` 按 `#d` 蓝 / `#e` 红 / `#t` 黄 / `#v` 紫 / `#c` 灰上色，段落名作折叠标题、长例默认折叠；同一组件用于 UnifiedChatView 聊天流与材料浏览；表 34-2 偶数示例两端渲染一致 | 浏览器验证通过，`npm run build` 通过 |
+| 5 断点续学闭环 | KnowledgeStructureView 每条知识「继续学习」：有未完成 session → GET /sessions/{id} 恢复游标跳转，否则 POST /sessions/start；`stores/learning.ts` 在 step 成功后增量写回 failure_history 并随 step 请求携带（后端 `SessionStepRequest.failure_history` 增量并入会话状态） | 浏览器验证通过 |
+| 6 H1 判别 + 术语核对 | UnifiedChatView 对路由 `label=info` 渲染「这是信息，走记忆流程」引导卡片，不渲染靶图/计划/结果；失败类型与材料类型展示统一原书词 | 输入「背单词列表」浏览器验证通过 |
+| 7 工程收尾 | `vite.config.ts` manualChunks 拆分 vendor：主入口 `index` 5.82 kB（gzip 2.48 kB），`vendor-element-plus` gzip 256.46 kB，主包远低于 700 KB gzip；`build` 接入 `vue-tsc --noEmit`；Playwright 三条 E2E 全绿 | `npm run build` 通过；`npm run test:e2e` 3 passed |
+
+### CI 命令（本地 / CI）
+
+```powershell
+# 1) 后端全量单测
+& "C:\ProgramData\Anaconda3\envs\edu_agent\python.exe" -m pytest -q
+
+# 2) 前端类型门禁 + 生产构建（build 已包含 vue-tsc --noEmit）
+cd frontend
+npm ci
+npm run build
+
+# 3) Playwright E2E（三条链路）
+#    自动复用/启动 :3000 dev server；LLM 重接口由测试内 page.route 返回与后端同形的确定性响应，
+#    登录与页面交互真实走前端。本机使用系统 Chrome（channel=chrome），若机器无 Chrome 可先执行下一条：
+npx playwright install chrome
+npm run test:e2e
+```
+
+> E2E 覆盖：① 登录 → 新建会话 → 五步循环（describe/evaluate/materials/inherit/verify）→ replan 回环回到 evaluate；② 登录 → 统一对话 SSE → info「这是信息，走记忆流程」引导卡片（不渲染靶图）；③ 知识档案（mastery 与最近验证结果一致）→ 断点续学恢复同一子模型 + 同一 Coach 阶段，并校验 localStorage 中 active session 与 failure_history。真实 DeepSeek 端到端仍可用 `scripts/verify_frontend.py` 与浏览器人工复核。
+
+### 收尾后状态
+
+- H 阶段已知缺口中第 1 条（旧 `LearningView.vue`/`PipelineView.vue`）已在第 1 步删除，第 5 条（`vue-tsc` 门禁与 Playwright E2E）已在第 7 步补齐。
+- 前端路由：`/login`、`/dashboard`（我的诊断）、`/chat`（统一对话）、`/learning`（学习会话）、`/knowledge`（知识档案）、`/pipeline`（调试视图，仅 teacher/admin）。
