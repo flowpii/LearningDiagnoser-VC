@@ -563,6 +563,19 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/hist
 
 **成果**：pytest +11，累计 129 passed——MCP 工具函数离线可用（真实 DB 检索 target_graphs、规则闸复算）；Client 解析四类 JSON-RPC 响应形态经 MockTransport 验证。
 
+## 节点 E2 · MCP 挂载 FastAPI 主进程（lifespan 驱动 + 集成验证）
+
+**节点目标**：把两个 MCP Server 挂载进 FastAPI 主 app（不另起进程）：/mcp/graphs/mcp 与 /mcp/rules/mcp，一个端口同时提供 REST/SSE 与 MCP。
+
+**实现思路**：照课件 5.10.5——FastMCP 的 `streamable_http_app()` 懒创建 `session_manager`，先在模块级调一次拿到子应用（让 lifespan 与 mount 共享同一实例），lifespan 内 `async with graph_search_mcp.session_manager.run(): async with rule_check_mcp.session_manager.run(): yield` 手动驱动 anyio task group（`app.mount()` 不传播子应用 lifespan，不驱动则首个请求抛 RuntimeError: Task group is not initialized）。挂载路径 `/mcp/graphs`、`/mcp/rules`（FastMCP 自动追加 `/mcp`）。
+
+**踩坑**：① mcp 1.26 默认 DNS rebinding 防护只放行 localhost / 127.0.0.1 Host（测试基址用 http://localhost:8000，否则 421 Misdirected Request）；② `StreamableHTTPSessionManager.run()` 每实例只能调用一次 → 集成测试每个 Server 只在一个测试里启动一次（不按每个场景重复 run）。
+
+**具体动作**：改 backend/main.py（import 两个 mcp + 模块级 `streamable_http_app()` + lifespan 嵌套 `session_manager.run()` + `app.mount` 两个子应用）；新建 tests/test_mcp_integration.py 2 条（rules 挂载端到端：原生 JSON-RPC tools/list、tools/call 合法靶图 valid、通用 Client 走同一挂载端点非法图出 R0；graphs 挂载端到端：tools/list + 空检索）；TestClient 冒烟验证 lifespan + 挂载。
+
+**成果**：pytest +2，累计 131 passed；`/mcp/rules/mcp` → ['validate_target_graph', 'validate_materials']，`/mcp/graphs/mcp` → ['search_target_graphs']；TestClient 冒烟输出「lifespan + mcp mount smoke ok」。
+
+
 
 
 

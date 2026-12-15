@@ -1,6 +1,7 @@
 # backend/main.py
 # 学诊后端应用入口（FastAPI）：
-#   启动时配置日志 + 执行幂等迁移；关闭时清 LLM 缓存；CORS；挂载 /api/v1 路由；/health 健康检查。
+#   启动时配置日志 + 执行幂等迁移 + 驱动 MCP session manager；关闭时清 LLM 缓存；
+#   CORS；挂载 /api/v1 路由与 /mcp/* 两个 MCP 子应用；/health 健康检查。
 
 import os
 import sys
@@ -24,8 +25,15 @@ from backend.config import get_settings
 from backend.core.llm_factory import LLMFactory
 from backend.core.logger import configure_logging, get_logger
 from backend.db.migrations import run_migrations
+from backend.mcp.graph_search_server import mcp as graph_search_mcp
+from backend.mcp.rule_check_server import mcp as rule_check_mcp
 
 logger = get_logger(__name__)
+
+# MCP 子应用提前创建：streamable_http_app() 会懒创建 session_manager，
+# 模块级先调一次，让下面的 lifespan（session_manager.run）与 mount 共享同一实例
+_GRAPH_SEARCH_MCP_APP = graph_search_mcp.streamable_http_app()
+_RULE_CHECK_MCP_APP = rule_check_mcp.streamable_http_app()
 
 
 @asynccontextmanager
@@ -36,14 +44,20 @@ async def lifespan(app: FastAPI):
         await run_migrations()
     except Exception as e:  # noqa: BLE001 - 数据库未起时不阻断应用启动
         logger.warning("app.migrations_skipped", error=str(e))
-    yield
-    LLMFactory.clear_cache()  # 关闭时清掉模型实例缓存
-    logger.info("app.stopped")
+    # app.mount() 不会传播子应用 lifespan，必须手动驱动 MCP 的 session manager
+    # （否则首个 MCP 请求会抛 RuntimeError: Task group is not initialized）
+    async with graph_search_mcp.session_manager.run():
+        async with rule_check_mcp.session_manager.run():
+            try:
+                yield
+            finally:
+                LLMFactory.clear_cache()  # 关闭时清掉模型实例缓存
+                logger.info("app.stopped")
 
 
 app = FastAPI(
     title="学诊 LearningDiagnoser",
-    description="基于《学习观》的多智能体学习诊断系统（LangGraph + FastAPI + SSE）",
+    description="基于《学习观》的多智能体学习诊断系统（LangGraph + FastAPI + SSE + MCP）",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -65,6 +79,11 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix="/api/v1")
+
+# MCP 子应用挂载（FastMCP 自动追加 /mcp）：
+#   靶图检索 → /mcp/graphs/mcp    规则校验 → /mcp/rules/mcp
+app.mount("/mcp/graphs", _GRAPH_SEARCH_MCP_APP)
+app.mount("/mcp/rules", _RULE_CHECK_MCP_APP)
 
 
 @app.get("/health")
