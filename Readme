@@ -792,6 +792,42 @@ python scripts/verify_frontend.py                     # 7 项全 PASS
 
 **成果**：`test_architect.py` 共 12 条全过（连同 rules/api 共 21 passed）；「concept_only + deps/entry-exit 不一致」不再触发修复/降级。
 
+## 节点 G3 · 降级后重跑校验覆盖 rule_issues
+
+**节点目标**：降级后的靶图必须重新跑 R0–R7，`rule_issues` / `architect_issues` 反映降级后图上的真实问题，不再把降级前的 2 条过期 Issue 写进库。
+
+**实现思路**：在 `degrade_node` 两个成功降级分支（concept_only 单判别模型 / relation_with_context 单联结模型含两端）里，新增局部 `_revalidate(g)` 调 `validate_target_graph`，降级后覆盖 `issues`；降级前 Issue 摘要仍保留在 `warnings`（`本次拆分未通过完整性校验：…`）供排查；降级失败分支维持原行为。
+
+**具体动作**：修改 `backend/agents/architect/nodes.py`；`tests/test_architect.py` 新增 2 条测试：① R6 子模型过多（8→降为 3）降级后图合法 → `issues == []` 且 warnings 含 R6；② 降级后仍不合法（R2 负概念为空）→ `issues` 只保留降级后的 `negative_empty`。
+
+**成果**：`test_architect.py` 共 14 条全过；`pytest -q` 全量 202 passed。
+
+## G 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 202 passed（阶段 F 180 → G 阶段 +22：G1 15 + G2 5 + G3 2） |
+| G1 知识点清洗 | backend/core/knowledge.py::extract_knowledge，接 orchestrator 与 unified_chat 两条 SSE 分支；「我想学求导法则」→「求导法则」（b260cc2） |
+| G2 concept_only 一致性 | architect/nodes.py::normalize_concept_only_graph（校验前纠偏）+ prompts.py 第 4 条硬约束（2ce51bf） |
+| G3 降级后重检 | degrade_node 两个降级分支重跑 validate_target_graph 并覆盖 issues（本次提交） |
+| Git 提交 | G1 b260cc2、G2 2ce51bf、G3 本次提交 |
+
+#d 阶段 G 已知缺口（不粉饰）
+
+1. **知识点清洗是前缀规则表**：覆盖常见口语（我想学/帮我学/怎么学…），非常规表达（如「能不能教教我求导法则」）可能清洗不彻底，后续可改 LLM 抽取或双向规则。
+2. **concept_only 规范化会丢 relation 内容**：若 LLM 把其实是多规则依赖的知识（如求导法则）错判 concept_only，规范化会删掉 relation 子模型而丢失信息；根因在 knowledge_class 判定（auto 交 LLM）质量，prompt 已引导但尚无法保证。
+3. **降级前 warnings 未落库**：warnings 只存在于本轮返回体，`pipeline_store` 只存 `architect_issues`（已是降级后的校验结果）。
+4. **真实模型复测未自动化**：用 fake LLM 覆盖了「concept_only + deps/entry-exit」「降级后重检」场景；对真实 DeepSeek 重跑「我想学求导法则」得到 `fully_valid=true` 需手动验证。
+
+#e 阶段 G 复跑命令
+
+```
+python -m pytest -q                                   # 202 passed
+# 真实链路复核（需 docker ld_postgres + .env.local）：启动后端后注册/登录，POST /api/v1/chat/stream
+#   {"session_id":"g1","message":"我想学求导法则"}
+#   预期 result.knowledge="求导法则"；不再出现 concept_only_has_deps / entry_exit_mismatch 导致的降级
+```
+
 
 
 

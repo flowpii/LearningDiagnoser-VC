@@ -154,12 +154,19 @@ def route_after_validate(state: ArchitectState) -> str:
 
 
 def degrade_node(state: ArchitectState) -> dict[str, Any]:
-    """节点四：降级——按 knowledge_class 降到最小可用靶图，产物 status 必须是 draft。"""
+    """节点四：降级——按 knowledge_class 降到最小可用靶图，产物 status 必须是 draft。
+
+    降级后对新靶图重跑 R0–R7 校验并覆盖 issues（不再保留降级前的过期 Issue）；
+    降级前的 Issue 摘要保留在 warnings 里供排查。
+    """
     graph = state.get("graph") or {}
     issues = state.get("issues") or []
     warnings = [f"本次拆分未通过完整性校验：{i.get('rule')}:{i.get('code')}" for i in issues[:5]]
     subs = [s for s in graph.get("submodels") or [] if isinstance(s, dict)]
     kc = graph.get("knowledge_class")
+
+    def _revalidate(g: dict[str, Any]) -> list[dict[str, str]]:
+        return [_issue_to_dict(i) for i in validate_target_graph(g)]
 
     if kc == "concept_only":
         keep = [s for s in subs if s.get("model_type") == "discriminative"][:1]
@@ -181,6 +188,7 @@ def degrade_node(state: ArchitectState) -> dict[str, Any]:
         return {
             "graph": degraded,
             "status": "degraded",
+            "issues": _revalidate(degraded),
             "warnings": warnings + ["已降级为单判别模型靶图"],
         }
 
@@ -207,5 +215,6 @@ def degrade_node(state: ArchitectState) -> dict[str, Any]:
     return {
         "graph": degraded,
         "status": "degraded",
+        "issues": _revalidate(degraded),
         "warnings": warnings + ["已降级为单联结模型靶图（含两端判别模型）"],
     }

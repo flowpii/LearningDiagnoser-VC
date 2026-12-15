@@ -239,3 +239,41 @@ def test_prompt_has_concept_only_constraint():
 
     assert "deps 必须为空数组" in SYSTEM_PROMPT
     assert "entry 与 exit 必须都等于全部子模型 id 的集合" in SYSTEM_PROMPT
+
+
+# ── G3：降级后重跑校验覆盖 rule_issues ───────────────────────────
+async def test_degrade_revalidates_clean_issues():
+    """R6 子模型过多（8 个）降级为 3 个后图已合法 → issues 应为空，不再保留过期 Issue。"""
+    extras = [_disc(f"ex{i}", "input_concept", f"补充{i}") for i in range(1, 6)]
+    raw = {
+        "knowledge_class": "relation_with_context",
+        "submodels": [
+            _disc("sm_in", "input_concept", "条件"),
+            _disc("sm_out", "output_concept", "结果"),
+            _rel("sm_rel"),
+            *extras,
+        ],
+        "deps": [
+            {"from": "sm_in", "to": "sm_rel", "kind": "required"},
+            {"from": "sm_out", "to": "sm_rel", "kind": "required"},
+        ],
+        "entry": ["sm_in", "sm_out", *[s["id"] for s in extras]],
+        "exit": ["sm_rel", *[s["id"] for s in extras]],
+        "status": "draft",
+    }
+    fake = FakeStructuredLLM([raw, raw, raw])
+    result = await run_architect("求导法则", llm=fake)
+    assert result["status"] == "degraded"
+    assert result["attempt"] == 3
+    assert [s["id"] for s in result["graph"]["submodels"]] == ["sm_in", "sm_out", "sm_rel"]
+    assert result["issues"] == []
+    assert any("R6" in w for w in result["warnings"])
+
+
+async def test_degrade_revalidation_keeps_real_remaining_issues():
+    """降级后图仍不合法（R2 负概念为空）→ issues 保留降级后的真实问题。"""
+    fake = FakeStructuredLLM([_invalid_graph(), _invalid_graph(), _invalid_graph()])
+    result = await run_architect("向量召回", llm=fake)
+    assert result["status"] == "degraded"
+    assert result["issues"]
+    assert [i["code"] for i in result["issues"]] == ["negative_empty"]
