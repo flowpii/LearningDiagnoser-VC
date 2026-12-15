@@ -1,0 +1,30 @@
+{
+  "target_id": "gold_01_hybrid_recall",
+  "version": 1,
+  "status": "confirmed",
+  "knowledge": "Hybrid 召回 与 单路向量召回",
+  "knowledge_class": "concept_only",
+  "learner_id": "gold_learner_zero",
+  "created_by": "human_gold",
+  "four_dim": { "origin": "inherit", "direction": "bottom_up", "agent": "human", "reuse": null },
+  "submodels": [{
+    "id": "sm1",
+    "role": "input_concept",
+    "name": "Hybrid 召回",
+    "model_type": "discriminative",
+    "input_space": {
+      "signal": ["是否并行两路召回", "两路结果是否合并后统一排序"],
+      "notes": "判据看通路数与合并排序，不看 topK 大小"
+    },
+    "output_space": { "concept": "Hybrid 召回", "negative": ["单路向量召回", "纯关键词召回"] },
+    "mediators": [],
+    "relation_type": null,
+    "properties": [],
+    "contrast_set": ["单路向量召回"],
+    "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+    "mastery": { "level": 0, "evidence": [] }
+  }],
+  "deps": [],
+  "entry": ["sm1"],
+  "exit": ["sm1"]
+}

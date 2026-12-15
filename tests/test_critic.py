@@ -1,85 +1,128 @@
-"""Critic 六维评审骨架：六维各一条反例 + 一条全过 + 一条「不改输入」。"""
+# tests/test_critic.py
+# Critic Agent（LangGraph 图）验证：六维打分、阈值判定 C1–C6、缺失/bool 处理、不改输入、三层兜底。
 import copy
-import json
 
 import pytest
 
-from learningdiagnoser.agents.critic import DIMENSION_KEYS, Critic, CriticReport
-from learningdiagnoser.core.llm import FakeLlm
-from learningdiagnoser.schema.material import Material
-
-GRAPH = {
-    "knowledge_class": "relation_with_context",
-    "submodels": [
-        {"id": "sm1", "role": "input_concept", "model_type": "discriminative",
-         "materials_required": ["upper", "positive", "negative", "contrast", "verify"]},
-    ],
-}
-
-CAUSAL = {"cause": "两路合并后统一排序", "effect": "归入 Hybrid 召回"}
+import backend.core.retry as retry_mod
+from backend.agents.critic.graph import CRITIC_GRAPH, run_critic
+from backend.core.exceptions import LLMAPIError
 
 
-def materials() -> list[Material]:
-    return [
-        Material("mat_sm1_upper_1", "sm1", "upper", "判据",
-                 "若并行两路召回且合并后统一排序，属 Hybrid 召回"),
-        Material("mat_sm1_positive_1", "sm1", "positive", "正例",
-                 "现象 a 是 Hybrid 召回", causal=CAUSAL),
-        Material("mat_sm1_contrast_1", "sm1", "contrast", "对比例组",
-                 "长尾查询下的两路对比", causal=CAUSAL,
-                 align={"lower_refs": ["mat_sm1_positive_1", "mat_sm1_negative_1"]}),
-        Material("mat_sm1_verify_1", "sm1", "verify", "未见场景",
-                 "新场景：已有三路召回，再增加一路会怎样"),
+class FakeCriticLLM:
+    def __init__(self, outputs):
+        self._outputs = list(outputs)
+        self.calls = 0
+
+    async def ainvoke(self, messages):  # noqa: ANN001
+        self.calls += 1
+        if not self._outputs:
+            raise RuntimeError("FakeCriticLLM: 输出队列耗尽")
+        out = self._outputs.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+def _all_good():
+    return {
+        "alignment": 4,
+        "causal": 4,
+        "contrast": 4,
+        "abstraction": 4,
+        "anti_rote": 4,
+        "verify_unseen": 4,
+        "issues": [],
+    }
+
+
+def _graph_and_materials():
+    graph = {
+        "knowledge_class": "concept_only",
+        "submodels": [
+            {
+                "id": "sm1",
+                "role": "input_concept",
+                "model_type": "discriminative",
+                "materials_required": ["upper", "positive", "negative", "verify"],
+            }
+        ],
+    }
+    materials = [
+        {
+            "material_id": "mat_sm1_positive_1",
+            "submodel_id": "sm1",
+            "type": "positive",
+            "title": "正例",
+            "content": "例子内容",
+        }
     ]
+    return graph, materials
 
 
-def scores(**overrides: float) -> str:
-    """把 FakeLlm 的评审结果做成 payload：默认六维全部 4 分。"""
-    base: dict[str, float] = {key: 4.0 for key in DIMENSION_KEYS}
-    base.update(overrides)
-    return json.dumps({"scores": base}, ensure_ascii=False)
+def test_graph_has_expected_nodes():
+    names = set(CRITIC_GRAPH.get_graph().nodes.keys())
+    assert {"score", "judge"} <= names
 
 
-async def review(payload: str) -> CriticReport:
-    return await Critic(FakeLlm([payload])).review(GRAPH, materials())
+async def test_all_pass():
+    graph, materials = _graph_and_materials()
+    result = await run_critic(graph, materials, llm=FakeCriticLLM([_all_good()]))
+    assert result["passed"] is True
+    assert result["issues"] == []
+    assert result["scores"]["alignment"] == 4.0
 
 
-@pytest.mark.parametrize(("dimension", "rule"), [
-    ("alignment", "C1"),
-    ("causal", "C2"),
-    ("contrast", "C3"),
-    ("abstraction", "C4"),
-    ("anti_rote", "C5"),
-    ("verify_unseen", "C6"),
-])
-@pytest.mark.asyncio
-async def test_each_dimension_failure_hits_its_rule(dimension: str, rule: str):
-    report = await review(scores(**{dimension: 2.0}))
-
-    assert [i.rule for i in report.issues] == [rule]
-    assert report.issues[0].code == "below_threshold"
-    assert report.issues[0].path == f"/scores/{dimension}"
-    assert report.passed is False
+async def test_below_threshold_produces_c_rule():
+    data = _all_good()
+    data["anti_rote"] = 2
+    data["issues"] = [{"dimension": "anti_rote", "message": "正例诱导死记硬背"}]
+    graph, materials = _graph_and_materials()
+    result = await run_critic(graph, materials, llm=FakeCriticLLM([data]))
+    assert result["passed"] is False
+    assert any(
+        i["rule"] == "C5" and i["code"] == "below_threshold" for i in result["issues"]
+    )
+    assert any("正例诱导死记硬背" in i["message"] for i in result["issues"])
 
 
-@pytest.mark.asyncio
-async def test_all_dimensions_above_threshold_passes():
-    report = await review(scores())
+async def test_missing_dimension_scores_zero():
+    data = _all_good()
+    del data["verify_unseen"]
+    graph, materials = _graph_and_materials()
+    result = await run_critic(graph, materials, llm=FakeCriticLLM([data]))
+    assert result["passed"] is False
+    assert result["scores"]["verify_unseen"] == 0.0
+    assert any(
+        i["rule"] == "C6" and i["code"] == "score_missing" for i in result["issues"]
+    )
 
-    assert report.issues == []
-    assert report.passed is True
-    assert set(report.scores) == set(DIMENSION_KEYS)
-    assert all(score >= 3.0 for score in report.scores.values())
+
+async def test_bool_score_not_accepted():
+    data = _all_good()
+    data["anti_rote"] = True  # bool 是 int 子类，必须被排除
+    graph, materials = _graph_and_materials()
+    result = await run_critic(graph, materials, llm=FakeCriticLLM([data]))
+    assert result["scores"]["anti_rote"] == 0.0
+    assert any(
+        i["rule"] == "C5" and i["code"] == "score_missing" for i in result["issues"]
+    )
 
 
-@pytest.mark.asyncio
-async def test_review_does_not_mutate_inputs():
-    graph = copy.deepcopy(GRAPH)
-    given = materials()
-    graph_snapshot = copy.deepcopy(graph)
-    materials_snapshot = copy.deepcopy(given)
+async def test_inputs_not_mutated():
+    graph, materials = _graph_and_materials()
+    graph_before = copy.deepcopy(graph)
+    materials_before = copy.deepcopy(materials)
+    await run_critic(graph, materials, llm=FakeCriticLLM([_all_good()]))
+    assert graph == graph_before
+    assert materials == materials_before
 
-    await Critic(FakeLlm([scores()])).review(graph, given)
 
-    assert given == materials_snapshot          # 深比较：材料一字未改
-    assert graph == graph_snapshot
+async def test_llm_failure_falls_to_fallback(monkeypatch):
+    monkeypatch.setattr(retry_mod, "RETRY_DELAYS", [0.0, 0.0])
+    fake = FakeCriticLLM([LLMAPIError("x"), LLMAPIError("x"), LLMAPIError("x")])
+    graph, materials = _graph_and_materials()
+    result = await run_critic(graph, materials, llm=fake)
+    assert result["passed"] is False
+    assert result["fallback_used"] is True
+    assert fake.calls == 3

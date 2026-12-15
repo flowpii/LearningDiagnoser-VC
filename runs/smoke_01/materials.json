@@ -1,0 +1,383 @@
+[
+  {
+    "material_id": "mat_sm1_upper_1",
+    "submodel_id": "sm1",
+    "type": "upper",
+    "title": "上界判别：利息基数是否始终为初始本金",
+    "content": "判别是否归入「单利」的关键条件：若每一期利息都只按最初本金 P 计算，且已产生的利息不再参与后续计息，则满足单利判据，可归入单利；若利息基数随已计利息累积而扩大，则不归入单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息基数恒为初始本金 P，已产生利息不参与计息",
+      "effect": "满足单利判据，可归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_lower_1",
+    "submodel_id": "sm1",
+    "type": "lower",
+    "title": "下位例：三年期单利存款",
+    "content": "某人存入 10000 元，年利率 5%，存期 3 年，银行每年只按最初的 10000 元计息，每年利息 500 元，三年共得利息 1500 元，已产生的利息不滚入本金。该现象因利息基数始终为初始本金 10000 元、已生利息不再参与计息，符合单利的判据，故归入单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息只按最初本金 10000 元计算，已产生的利息不参与计息",
+      "effect": "因此归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_1",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 1：本金 10000 元按 5% 单利计息三年",
+    "content": "某人存入本金 10000 元，年利率 5%，约定按单利计息。第一年利息为 10000×5%=500 元，第二年仍只按最初本金 10000 元计算利息，得 500 元，第三年同样得 500 元；三年累计利息 1500 元，已产生的利息不再参与计息。每期利息都只按最初本金计算，这属于单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息基数始终为初始本金 10000 元，已产生的利息不再参与计息",
+      "effect": "因此归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_2",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 2：三年期单利存款",
+    "content": "某人存入 10000 元，年利率 5%，存期 3 年。银行每年只按最初的 10000 元本金计息，每年利息 500 元，三年共得利息 1500 元，到期本息合计 11500 元；第一年产生的 500 元利息不再参与后续计息。每期利息只按最初本金计算、已产生的利息不再参与计息，这属于单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息基数始终为初始本金 10000 元，已产生的利息不再参与计息",
+      "effect": "因此归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_positive_3",
+    "submodel_id": "sm1",
+    "type": "positive",
+    "title": "正例 3：三年期单利存款",
+    "content": "某人存入 10000 元，年利率 5%，存期 3 年，每年利息只按最初的 10000 元计算，每年都是 500 元，三年共得利息 1500 元；第一年产生的 500 元利息不再参与后续计息。这属于单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息只按最初本金 10000 元计算，已产生的利息不再参与计息",
+      "effect": "归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_1",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 1：利息滚入本金再计息",
+    "content": "某笔存款每期结息后把利息并入本金，下一期按“本金+已得利息”计息，利息基数逐期变大，这种现象不是 单利，而是复利。",
+    "align": {},
+    "causal": {
+      "cause": "已产生的利息并入本金参与下一期计息，利息基数逐期增大",
+      "effect": "不满足“利息基数始终为初始本金”的判据，因此不归入单利而属于复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_negative_2",
+    "submodel_id": "sm1",
+    "type": "negative",
+    "title": "负例 2：利息滚入本金再计息",
+    "content": "某理财产品本金 10000 元、年利率 5%，第一年利息 500 元，第二年按 10500 元计息得 525 元，即已产生的利息滚入本金继续生息，这种现象不是 复利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息基数随已产生利息滚入而增大，不满足利息只按最初本金计算的判据",
+      "effect": "因此不能归入单利，而属于复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm1_contrast_1",
+    "submodel_id": "sm1",
+    "type": "contrast",
+    "title": "对比：单利与复利",
+    "content": "单利每期利息只按最初本金计算，已产生的利息不再参与计息；复利则把已产生的利息并入本金，下一期利息按“本金+已有利息”计算。例如本金 1000 元、年利率 10%：单利三年利息为 300 元，复利三年利息为 331 元。",
+    "align": {
+      "lower_refs": [
+        "mat_sm1_positive_1",
+        "mat_sm1_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "单利以初始本金为固定计息基数，复利将已产生利息并入本金滚动计息",
+      "effect": "因此两者在利息增长方式和最终利息金额上形成对比"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_upper_1",
+    "submodel_id": "sm2",
+    "type": "upper",
+    "title": "判别依据：利息是否滚入本金",
+    "content": "判断一笔计息是否属于复利，可看每期利息是否按上一期末的本息合计计算、利息是否滚入本金继续生息。若满足“利息滚入本金、下一期以本息合计为基数”，即可归入复利；若每期都只按原始本金计息，则归入单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息按上一期末本息合计计算且利息滚入本金继续生息",
+      "effect": "满足复利判据，可归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_lower_1",
+    "submodel_id": "sm2",
+    "type": "lower",
+    "title": "下位例：每年利息滚入本金",
+    "content": "某人存入 10000 元，年利率 5%，第一年末利息 500 元，第二年的利息按 10500 元计算为 525 元，此后每期都以上一期末的本息合计作为计息基数。该现象因每期利息滚入本金继续生息、计息基数逐期变为 P(1+r)^(t-1)，符合复利的判据，因此归入复利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息滚入本金继续生息，计息基数按上一期末本息合计计算",
+      "effect": "因此归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_1",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 1：利息滚入本金继续生息",
+    "content": "某人存入 10000 元，年利率 5%，第一年末利息 500 元，第二年的计息基数变成 10500 元，第二年末利息为 525 元，第三年再以 11025 元为基数计息。每期利息都按上一期末的本息合计计算，利息滚入本金继续生息，这属于复利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息按上一期末本息合计计算且利息滚入本金继续生息，满足复利判据",
+      "effect": "因此归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_2",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 2：利息滚入本金继续生息",
+    "content": "某人存入 10000 元，年利率 5%，每年结息后把利息并入本金，第二年按 10500 元计息、第三年按 11025 元计息，即每期利息按上一期末的本息合计计算、利息滚入本金继续生息，这属于复利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息按上一期末的本息合计计算且利息滚入本金继续生息，满足复利判据",
+      "effect": "因此归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_positive_3",
+    "submodel_id": "sm2",
+    "type": "positive",
+    "title": "正例 3：按上期末本息合计计息",
+    "content": "某理财账户存入 10000 元，年利率 5%，第一年末本息合计 10500 元；第二年的利息按 10500 元计算，得 525 元，第二年末本息合计 11025 元。每期利息都按上一期末的本息合计计算，利息滚入本金继续生息，这属于复利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息按上一期末的本息合计计算，利息滚入本金继续生息",
+      "effect": "因此归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_1",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 1：利息不滚入本金",
+    "content": "某储户存入 10000 元，年利率 5%，每年只按最初本金 10000 元计息，利息取出不滚入本金，三年共得利息 1500 元。这种现象不是复利，而是单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息始终只按最初本金计算，利息未滚入本金继续生息",
+      "effect": "因此不满足复利判据，归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_negative_2",
+    "submodel_id": "sm2",
+    "type": "negative",
+    "title": "负例 2：利息不滚入本金",
+    "content": "某储户存入 10000 元，年利率 5%，每年只按最初本金 10000 元计息，利息取出不滚入本金，三年共得利息 1500 元。这种每期利息不按上一期末本息合计计算、利息不滚入本金继续生息的现象不是单利。",
+    "align": {},
+    "causal": {
+      "cause": "每期计息基数始终为最初本金，利息未滚入本金继续生息，不满足复利判据",
+      "effect": "因此不归入复利，而应归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_contrast_1",
+    "submodel_id": "sm2",
+    "type": "contrast",
+    "title": "对比：复利与单利",
+    "content": "同样本金 10000 元、年利率 5%、存 3 年：若每期利息按上一期末本息合计计算并滚入本金，则第 2 年利息为 10500×5%=525 元，第 3 年为 11025×5%=551.25 元，属于复利；若每期都只按原始本金 10000 元计息，每年利息恒为 500 元，属于单利。两者差别在于计息基数是否随利息滚入而扩大。",
+    "align": {
+      "lower_refs": [
+        "mat_sm2_positive_1",
+        "mat_sm2_negative_1"
+      ]
+    },
+    "causal": {
+      "cause": "复利每期以 P(1+r)^(t-1) 为计息基数，单利每期以原始本金 P 为计息基数",
+      "effect": "因此前者利息逐年递增归入复利，后者利息恒定归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_upper_1",
+    "submodel_id": "sm3",
+    "type": "upper",
+    "title": "上界判别：利息滚入本金即归入复利",
+    "content": "判别依据：在 P、r、t 固定时，只要利息滚入本金（即每期计息基数随期数增长），就归入复利；若利息不滚入本金、每期基数恒为 P，则归入单利。例如 P=1000、r=5%、t=3，利息滚入时第三年基数为 1102.5，不滚入时始终为 1000，前者满足复利判据。",
+    "align": {},
+    "causal": {
+      "cause": "利息滚入本金的开关打开，计息基数随期数增长",
+      "effect": "因此归入复利而非单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_lower_1",
+    "submodel_id": "sm3",
+    "type": "lower",
+    "title": "下位例：利息滚入本金后基数逐期增长",
+    "content": "本金 10000 元、每期利率 5%、共 3 期，若每期利息都滚入本金，则第 1 期利息 500 元，第 2 期按 10500 元计息得 525 元，第 3 期按 11025 元计息得 551.25 元，总利息 1576.25 元。该现象因利息滚入本金使计息基数随期数增长，故归入复利。",
+    "align": {},
+    "causal": {
+      "cause": "利息滚入本金的开关打开，计息基数随期数增长，满足复利判据",
+      "effect": "因此归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_factor_1",
+    "submodel_id": "sm3",
+    "type": "factor",
+    "title": "因子例 1：利息滚入本金开关决定计息基数",
+    "content": "输入为利息滚入本金的开关→中介为计息基数是否随期数增长→输出为复利。例如本金 P=10000、每期利率 r=5%、期数 t=3：开关关闭时每期都按 10000 计息，利息不滚入本金，计息基数恒定，输出单利；开关打开时每期利息滚入本金，计息基数随期数增长，输出复利。",
+    "align": {},
+    "causal": {
+      "cause": "利息滚入本金的开关打开，使计息基数随期数增长",
+      "effect": "因此输出归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [
+      "利息滚入本金的开关",
+      "计息基数是否随期数增长"
+    ],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_relation_1",
+    "submodel_id": "sm3",
+    "type": "relation",
+    "title": "关系：利息滚入本金后，本息和随期数非线性增长",
+    "content": "本金 P、每期利率 r、期数 t 固定时，若每期利息滚入本金，则计息基数逐期变大，本息和按 P(1+r)^t 增长，呈现非线性（指数式）增长，而非随期数线性增加；若利息不滚入本金，本息和才是 P(1+rt) 的线性增长。",
+    "align": {},
+    "causal": {
+      "cause": "因每期利息滚入本金，计息基数随期数增长，满足复利判据",
+      "effect": "因此本息和随期数呈非线性增长，归入复利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": "nonlinear"
+  },
+  {
+    "material_id": "mat_sm1_verify_1",
+    "submodel_id": "sm1",
+    "type": "verify",
+    "title": "验证：借款合同中的计息方式判断",
+    "content": "某小企业向银行借款 20000 元，合同约定年利率 4%，借期 4 年，每年末支付当年利息，且合同写明“各年利息均以借款本金 20000 元为基数计算，已付利息不再计入本金”。请推测：第 4 年末该企业累计支付的利息总额是多少？该计息方式应归入单利还是复利？请说明判断依据。",
+    "align": {},
+    "causal": {
+      "cause": "合同明确各年利息基数恒为初始本金 20000 元，已付利息不滚入本金",
+      "effect": "因此累计利息为 20000×4%×4=3200 元，该计息方式归入单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm2_verify_1",
+    "submodel_id": "sm2",
+    "type": "verify",
+    "title": "验证：三年期存款的计息方式判断",
+    "content": "某银行推出一款三年期整存整取产品，年利率 4%，合同写明：第一年利息 400 元；第二年按第一年末的 10400 元计息，得 416 元；第三年按第二年末的 10816 元计息，得 432.64 元。请推测：该产品属于复利还是单利？并说明你的判断依据。",
+    "align": {},
+    "causal": {
+      "cause": "每期利息均以上一期末的本息合计为计息基数，利息滚入本金继续生息",
+      "effect": "因此该产品归入复利，而非单利"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  },
+  {
+    "material_id": "mat_sm3_verify_1",
+    "submodel_id": "sm3",
+    "type": "verify",
+    "title": "验证：两种存款方式的到期本息推测",
+    "content": "某银行推出两款 3 年期定期存款，本金均为 10000 元，年利率均为 5%：A 款每年付息一次，利息直接转入活期账户，不滚入本金；B 款到期一次性还本付息，但合同约定每年结息后利息自动并入本金继续计息。请推测：3 年后 A、B 两款各自的本息和分别是多少？哪一款的计息基数会随期数增长？并说明 B 款本息和随期数增长呈现何种形态。",
+    "align": {},
+    "causal": {
+      "cause": "B 款每年结息后利息自动并入本金，使计息基数随期数增长，而 A 款利息不滚入本金、基数恒定",
+      "effect": "因此 B 款归入复利、A 款归入单利，且 B 款本息和随期数呈非线性增长"
+    },
+    "source": "generated",
+    "warnings": [],
+    "variables": [],
+    "relation_type": null
+  }
+]

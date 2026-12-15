@@ -1,0 +1,63 @@
+{
+  "target_id": "gold_03_recall_strategy",
+  "version": 2,
+  "status": "confirmed",
+  "knowledge": "召回策略 与 召回率 的关系",
+  "knowledge_class": "relation_with_context",
+  "learner_id": "gold_learner_zero",
+  "created_by": "human_gold",
+  "four_dim": { "origin": "inherit", "direction": "bottom_up", "agent": "human", "reuse": null },
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "input_concept",
+      "name": "Hybrid 召回",
+      "model_type": "discriminative",
+      "input_space": { "signal": ["是否并行两路召回", "两路结果是否合并后统一排序"], "notes": "同 gold_01" },
+      "output_space": { "concept": "Hybrid 召回", "negative": ["单路向量召回"] },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": ["单路向量召回"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "召回率",
+      "model_type": "discriminative",
+      "input_space": { "signal": ["被召回的文档数 / 库中全部相关文档数"], "notes": "分母是应召回全集" },
+      "output_space": { "concept": "召回率", "negative": ["准确率"] },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": ["准确率"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] }
+    },
+    {
+      "id": "sm3",
+      "role": "relation",
+      "name": "召回策略 → 召回率",
+      "model_type": "associative",
+      "input_space": {
+        "signal": ["召回通路数", "topK", "过滤条件严格度"],
+        "notes": "三者可独立变化，不能合成一个变量"
+      },
+      "output_space": { "concept": "召回率", "negative": [] },
+      "mediators": ["topK", "过滤条件严格度", "查询改写质量"],
+      "relation_type": "nonlinear",
+      "properties": [],
+      "contrast_set": [],
+      "materials_required": ["upper", "lower", "factor", "relation", "verify"],
+      "mastery": { "level": 0, "evidence": [] }
+    }
+  ],
+  "deps": [
+    { "from": "sm1", "to": "sm3", "kind": "required" },
+    { "from": "sm2", "to": "sm3", "kind": "required" }
+  ],
+  "entry": ["sm1", "sm2"],
+  "exit": ["sm3"]
+}

@@ -1,4 +1,4 @@
-基于Vibe-Coding的学习项目：学诊 LearningDiagnoser
+基于Vibe-Coding的Mutil-Agent学习项目：学诊 LearningDiagnoser
 
 Readme表达结构：
 续写项目Readme。
@@ -25,7 +25,7 @@ Readme表达结构：
 
 ---
 
-# 项目骨架（当前）
+# 项目骨架（M0/M1 第一代 · 已归档 legacy/）
 
 #d 骨架总述
 
@@ -246,3 +246,222 @@ make check                                                     # pytest 167 pass
 ---
 
 M0 已按候选 C 闭环，M1 验收全过。下一卡待定：先看 M1 材料实验对 D1 精细区分与 knowledge_class 路由的依赖度，再决定是否启动候选 A/B。
+
+---
+
+# 阶段 B（Rebuild）：EduAgent 技术栈重建（学诊 v2.0）
+
+#d 阶段总述
+
+**观点**：以三项既定决策为前提（学诊领域重建 / 旧码归档并存 / docker-compose 课件同款基础设施），把 M0/M1 的纯 stdlib 实现整体归档到 legacy/，用 EduAgent 课件的工程范式（Python 3.11 + FastAPI + LangChain/LangGraph + Pydantic + PostgreSQL + Milvus + 三层兜底）从零重建学诊后端。
+
+**理由**：第一代实现验证了「规则闸 + 多 Agent + 评测环」的方法论可行，但缺 HTTP 接口、状态图编排、真实数据库与统一容错；课件技术栈正好补齐「多 Agent 系统怎么工程化」：LangGraph 把流程画成图（State / Node / Edge / Checkpointer）、FastAPI 暴露接口、PostgreSQL 落业务数据、LLM Factory 收口模型调用、三层兜底保证可靠性。
+
+**例证**：重建按节点推进（B1–B10），每节点沿用 Readme 的节点循环（节点目标 → 实现思路 → 具体动作 → 成果），每个节点都以命令输出验收；旧 M0/M1 记录保留在前文作为第一代存档。
+
+**落点**：以下按节点复述重建全程，收尾给 B 阶段台账与已知缺口。
+
+## 节点 B1 · 工程地基与基础设施
+
+**节点目标**：归档旧实现并搭起新工程地基：目录骨架、依赖锁定、docker-compose 基础设施（PostgreSQL 5433 / Milvus 19531 / Attu 30000）、环境变量与建表脚本。
+
+**实现思路**：旧码用 git mv 整体移入 legacy/（git 历史可追溯），新架构用 backend/ 与课件目录结构对齐；端口隔离（+1）避开宿主默认端口；密钥只进 .env.local（已入 .gitignore），.env.example 只放占位符；建表脚本挂载到容器首次启动自动执行。
+
+**具体动作**：git mv src / tests / scripts / pyproject.toml / Makefile → legacy/；新建 docker-compose.yml（postgres/milvus/attu + etcd/minio 内部服务，共 5 容器）、requirements.txt（版本锁定：LangChain 1.2.10 / LangGraph 1.0.9）、.env.local（DEEPSEEK_API_KEY 从既有 .env 迁移 + 随机 JWT_SECRET_KEY）与 .env.example 模板、backend/ 包骨架（core/db/api/agents/rules）、scripts/init_db.sql（users / target_graphs / material_sets / pipeline_runs 四表 + updated_at 触发器）、scripts/verify_env.py（连通性自检）、pytest.ini。
+
+**成果**：docker compose up -d 后 5 容器全部 healthy；verify_env 输出「PostgreSQL 连通，库: learningdiagnoser；public 表: material_sets / pipeline_runs / target_graphs / users；Milvus 连通，已有集合: []」，exit 0。
+
+## 节点 B2 · 配置、日志与异常体系
+
+**节点目标**：搭公共底座三件套——配置中心、结构化日志、统一异常层次（附带测试通过）。
+
+**实现思路**：用 pydantic-settings 的 BaseSettings 从 .env.local 读配置，database_url 用 @property 拼装、@lru_cache 保证全局单例；日志在标准库 logging 上包一层支持「事件 + key=value」结构化写法；异常以 LearningDiagnoserError 为基类带 agent_type / details，按「可重试 / 不可重试」埋分类伏笔。
+
+**具体动作**：建 backend/config.py（Settings + get_settings）、backend/core/logger.py（_Logger + configure_logging + get_logger）、backend/core/exceptions.py（基类 + LLMAPIError / RetryableLlmError / AgentExecutionError / PipelineError / IntentRouteError / RuleValidationError / DatabaseError / InvalidInputError / AuthenticationError）、tests/conftest.py + test_config / test_logger / test_exceptions。
+
+**成果**：pytest 12 passed——配置读 .env.local（db_port=5433、lru_cache 单例）、结构化日志格式正确、异常基类可统一捕获且带上下文属性。
+
+## 节点 B3 · 数据库接入与自动迁移
+
+**节点目标**：把 config 与 PostgreSQL 接通：异步会话依赖 get_db + 幂等自动迁移机制。
+
+**实现思路**：create_async_engine 连接池 + async_sessionmaker；get_db 用 yield 依赖实现「正常提交 / 出错回滚 / 结束关闭」；迁移只增不毁（ADD COLUMN IF NOT EXISTS / CREATE INDEX IF NOT EXISTS），应用启动时跑一遍无副作用。
+
+**具体动作**：建 backend/dependencies.py（engine、AsyncSessionLocal、get_db）、backend/db/migrations.py（_MIGRATIONS 4 条补丁 + run_migrations）、tests/test_db.py（连通 + 四表存在 + 迁移幂等 + 列存在），并在测试里加 autouse fixture 每测试结束 engine.dispose()（修掉 pytest-asyncio 每测试独立事件循环导致的连接池清理告警）。
+
+**成果**：pytest 15 passed；get_db 连到 learningdiagnoser 库、四张业务表齐全、迁移连跑两遍不报错。
+
+## 节点 B4 · LLM Factory 与三层兜底重试
+
+**节点目标**：收口所有大模型调用与容错：按 Agent 类型路由的模型工厂 + 「重试 → Agent 级降级 → 系统级兜底」三层保护。
+
+**实现思路**：LLMFactory 用 init_chat_model + 缓存 + 路由表（architect / material_smith / critic / intent 统一走 deepseek-chat），httpx 客户端 trust_env=False 绕过 Windows 系统代理；max_retries=0 把重试权收归 retry.py；with_retry 是三层嵌套装饰器工厂，降级函数返回 LangGraph 节点约定的 dict。
+
+**具体动作**：建 backend/core/llm_factory.py（get_llm / get_structured_llm / clear_cache）、backend/core/retry.py（RETRYABLE_ERRORS / NON_RETRYABLE_ERRORS、MAX_RETRIES=2、RETRY_DELAYS=[1.0,3.0]、AgentFallbackHandler 四个降级策略 + _system_fallback_response）、tests/test_llm_factory.py + test_retry.py（成功即返 / 429 重试后成功 / 不可重试立即抛 / 耗尽走 Agent 降级 / 未知类型走系统兜底 / 超时触发重试）。
+
+**成果**：pytest 26 passed；模型实例缓存命中、结构化绑定为 Runnable、三层兜底各层行为都被测试钉死。
+
+## 节点 B5 · 认证与依赖注入
+
+**节点目标**：给系统装上 JWT 认证：密码哈希、令牌签发、登录接口与鉴权依赖。
+
+**实现思路**：bcrypt 哈希不存明文（附 passlib/bcrypt 兼容补丁）；JWT 带 sub/role/tenant_id 并设过期时间；get_current_user 用 HTTPBearer 解析 Authorization 头；密码校验放线程池不阻塞事件循环；seed 脚本幂等灌测试账号。
+
+**具体动作**：建 backend/core/security.py（hash_password / verify_password / create_access_token）、更新 backend/dependencies.py 增 get_current_user、建 backend/api/v1/auth.py（POST /register、POST /login、GET /me）、backend/db/seed.py + scripts/seed_data.py、tests/test_auth.py（哈希 / JWT 解码 / 登录与 /me 端到端 / 错密码 401 / 无 token 拒访 / 坏 token 401）。
+
+**成果**：pytest 33 passed；scripts/seed_data.py 灌入 learner / teacher / admin 三个测试账号（重复执行不重复插入）。
+
+## 节点 B6 · 规则层与学诊 Schema 迁移
+
+**节点目标**：把第一代验证过的 R0–R7 / M1–M8 纯函数规则闸从 legacy 迁入 backend/rules，并让金标夹具可回放。
+
+**实现思路**：规则层是整个系统唯一「零 Token、可离线复算」的法官，迁移只改 import 路径（learningdiagnoser.* → backend.*），不改任何规则逻辑；金标 JSON 原样复制到 tests/fixtures/gold/。
+
+**具体动作**：迁移 backend/rules/{issue.py, material.py, target_graph_rules.py, material_rules.py}（Issue / Material dataclass + validate_target_graph / validate_material / validate_materials）；复制 10 条金标；建 tests/test_rules.py（gold_01 零 Issue 回放、最小合法图、R0 缺失、R2 负概念空、M2b 正例未点概念、M2 数量不足）。
+
+**成果**：pytest 39 passed——规则闸在新架构下行为不变。
+
+## 节点 B7 · Architect Agent（LangGraph 图）
+
+**节点目标**：用 LangGraph 状态图重写靶图拆解器：生成 → 规则校验 → 修复 / 降级，外层套三层兜底。
+
+**实现思路**：State 用 TypedDict 贯穿图（knowledge / graph / issues / attempt / status）；节点返回增量更新；条件边按 R0–R7 结果分流 ok / repair / degrade；修复轮把 Issue 清单写进 prompt；降级产物 status 必须是 draft；结构化输出用 Pydantic TargetGraphOutput（DepOutput 用 alias 保住 from 字段）；测试用注入的 Fake LLM 离线跑。
+
+**具体动作**：建 backend/agents/architect/{state.py, prompts.py, nodes.py, graph.py}（图：START → generate → validate → 条件边 → repair / degrade → END）；建 tests/test_architect.py 7 条（节点齐全 / 首过 / 修复后过 / 修复耗尽降级 / 空输入报错 / LLM 挂三次走 fallback / alias 保留）。
+
+**成果**：pytest +7，累计 46 passed。
+
+## 节点 B8 · MaterialSmith Agent（LangGraph 图）
+
+**节点目标**：用 LangGraph 重写材料生成器：槽位规划 + 两阶段 fan-out（verify 必须在第二阶段）+ 模板兜底。
+
+**实现思路**：plan_slots 按「子模型 × materials_required × MIN_COUNT（positive 三 / negative 二 / 其余一）」展开必填槽位，material_id 形如 mat_sm1_positive_1；explain 槽位与 verify 槽位分两个节点并行生成（Semaphore 并发 6），verify 的 prompt 带已有材料摘要；单槽位重写 ≤2 次，仍不合法落模板兜底（source=template，模板结构合法）；validate 节点跑 M1–M8 整组校验并统计 degraded_count / slot_count。
+
+**具体动作**：建 backend/agents/material_smith/{state.py, prompts.py, nodes.py, graph.py}（含 MaterialOutput Schema、plan_slots、template_fallback、_run_slots 并行）；建 tests/test_material_smith.py 7 条（槽位数量 / 节点齐全 / 全合法 / 单类型坏落模板不影响他槽 / verify 看到已有材料 / LLM 挂走 fallback / 非法图报错）。
+
+**成果**：pytest +7，累计 53 passed；7 槽位全 generated 且 issues 为空。
+
+## 节点 B9 · Critic Agent（LangGraph 图）
+
+**节点目标**：用 LangGraph 重写语义评审员：六维打分 → 阈值判定出 C1–C6，输入只读不改。
+
+**实现思路**：六维固定键 alignment / causal / contrast / abstraction / anti_rote / verify_unseen 映射 C1–C6；score 节点只认固定键（缺省或 bool 按 0 分记缺失——bool 是 int 子类必须先排除）；judge 节点按阈值 3.0 出 score_missing / below_threshold Issue；passed = 无 Issue；评审服务不可用时一律判不通过（宁可不交付，不可误放行）。
+
+**具体动作**：建 backend/agents/critic/{state.py, prompts.py, nodes.py, graph.py}（图：START → score → judge → END；CriticScoresOutput Schema）；建 tests/test_critic.py 7 条（节点齐全 / 全过 / 低分出 C5 / 缺维度出 C6 / bool 不算分 / 输入不被改 / LLM 挂走 fallback）。
+
+**成果**：pytest +7，累计 60 passed。
+
+## 节点 B10 · Orchestrator 编排 + FastAPI 接口层 + main
+
+**节点目标**：把三个 Agent 串成全链路编排，并用 FastAPI 暴露 HTTP 接口、结果落 PostgreSQL。
+
+**实现思路**：Orchestrator 两层职责——识别意图（full_pipeline / build_graph，失败退 full_pipeline）与串联执行；fully_valid 严格按四条件：靶图 status=ok + 无 M Issue + degraded_count=0（必填槽位全 generated） + critic.passed；落库三张表（target_graphs → material_sets → pipeline_runs，run status 映射 succeeded/degraded/failed）；main.py 的 lifespan 启动时配置日志 + 跑幂等迁移；所有接口挂 JWT 鉴权。
+
+**具体动作**：建 backend/core/orchestrator.py（recognize_intent + run_pipeline，支持 agent 函数注入以便测试）、backend/db/pipeline_store.py（save_pipeline_result，JSONB 显式 CAST）、backend/api/v1/pipeline.py（POST /run 落库返回、GET /runs 历史）、backend/api/router.py、backend/main.py（lifespan + /health + uvicorn 入口）；建 tests/test_orchestrator.py 7 条（fully_valid 各阻断条件 + 意图路由三条）与 tests/test_api.py 3 条（health / 未鉴权拒访 / run 落库后能列出）。
+
+**成果**：pytest 70 passed；lifespan 冒烟输出「app.starting → db.migrations_done count=4 → app.stopped」，路由表：/health、/api/v1/auth/{register,login,me}、/api/v1/pipeline/{run,runs}。
+
+## B 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 70 passed（全离线；db/auth/api 走真实 PostgreSQL） |
+| 基础设施 | docker compose 5 容器 healthy；PG 4 表；Milvus 连通 |
+| LangGraph 图 | architect（4 节点 3 分支）、material_smith（4 节点两阶段 fan-out）、critic（2 节点） |
+| 三层兜底 | with_retry 覆盖 architect / material_smith / critic / intent 四类 |
+| 规则层 | R0–R7 / M1–M8 纯函数从 legacy 迁入 backend/rules，金标 10 条可回放 |
+| API 路由 | /health、/api/v1/auth/{register,login,me}、/api/v1/pipeline/{run,runs} |
+| 旧版归档 | legacy/{src,tests,scripts,Makefile,pyproject.toml} |
+| 密钥安全 | .env.local 已入 .gitignore；源码零硬编码 |
+
+#d 已知缺口（不粉饰）
+
+1. **真实 DeepSeek 联调未在本轮跑**：70 条测试全部注入 Fake LLM 离线执行；真实调用需有效 DEEPSEEK_API_KEY，启动 `python -m uvicorn backend.main:app --port 8000` 后 `POST /api/v1/pipeline/run` 真跑取证（会消耗配额）。
+2. **Milvus 已就绪但学诊暂无向量检索用途**：为后续知识库 / 材料检索预留。
+3. **课件中的 MCP 工具层、统一对话入口（HTTP 版意图路由）、SSE 流式输出、多轮记忆 Checkpointer、Langfuse 监控未实现**：记入后续节点。
+4. **langgraph 库自身有一条 LangChainPendingDeprecationWarning**：非本项目代码问题。
+
+#e 复跑命令
+
+```
+docker compose --env-file .env.local up -d      # 起基础设施（5 容器）
+python scripts/seed_data.py                     # 灌测试账号（幂等）
+python scripts/verify_env.py                    # 连通性自检
+python -m pytest -q                             # 70 passed
+python -m uvicorn backend.main:app --port 8000  # /docs 可见全部接口
+```
+
+---
+
+# 阶段 C：统一入口与 SSE 分发（课件 8.4–8.6 学诊版）
+
+#d 阶段总述
+
+**观点**：给学诊 v2.0 装一个「总机」——统一入口 `POST /api/v1/chat/stream`：用户一句话进来，先过规则前置拦截（五类社交/元场景零 Token 秒回），再过 LLM 意图路由（full_pipeline / build_graph / materials / review / clarify 五类 label），最后按路由结果做 SSE 分发（进度 / 结果 / 引导 / 追问）。
+
+**理由**：`/api/v1/pipeline/run` 是专线接口（前端表单直接传知识点）；聊天框式交互需要「先理解意图、再决定跑什么、并实时拿到进度与结果」。前置拦截拦住寒暄省 Token；意图路由决定直接跑全链路、只拆靶图还是引导用户；SSE 把「拆靶图 → 配材料 → 语义评审」三阶段进度与最终结果流式推给前端。
+
+**例证**：按课件 8.4–8.6 学诊化拆成三节点：C1 路由层（前置拦截 + LLM 路由）→ C2 SSE 分发端点 → C3 路由聚合与 main 集成；每完成一个节点同步续写本记录。
+
+**落点**：以下按节点复述，收尾给 C 阶段台账。
+
+## 节点 C1 · 统一入口路由层（前置拦截 + LLM 路由）
+
+**节点目标**：建 backend/api/v1/unified_chat.py 的路由层——五类社交/元场景规则前置拦截（零 Token 模板回复）+ LLM 意图路由（五类 label，异常一律降级 full_pipeline）。
+
+**实现思路**：问候/感谢/道别用精确匹配（整句相等，不是包含：「谢谢」命中、「谢谢你」放行给路由，防误伤真实诉求）；身份/功能询问用正则（说法多变）；路由 prompt 让模型输出 {"label","reason"} JSON，_extract_json 兼容 ```json 围栏与前后废话；非法 label 与调用异常都降级 full_pipeline，不阻断流；label → ExecutionMode 映射（pipeline / single / guidance / clarify），confidence=0.85 仅前端展示占位。
+
+**具体动作**：建 backend/api/v1/unified_chat.py（_pre_filter + 五类模板 _REPLY_* + _ROUTE_PROMPT + _LABEL_TO_MODE + _RouteResult + _extract_json + _llm_route）；建 tests/test_unified_chat_route.py 13 条（五类命中 / 精确匹配不等于包含 / 真实问题放行 / 合法 label 路由 / 非法 label 降级 / 异常降级 / 围栏 JSON 解析 / 映射表）。
+
+**成果**：pytest +13，累计 83 passed——「你好/谢谢/再见/你是谁/你能做什么」零 Token 命中模板；「谢谢你」「什么是向量召回」放行给 LLM 路由；路由输出任何异常都降级 full_pipeline。
+
+## 节点 C2 · SSE 分发端点（统一入口流式化）
+
+**节点目标**：把 C1 的路由层接上执行层：新增 `POST /api/v1/chat/stream` SSE 端点，按路由 label 做四分支分发（full_pipeline 流式跑全链路并落库 / build_graph 只跑 Architect / materials·review 引导 / clarify 追问），并让全链路可逐阶段推进度。
+
+**实现思路**：课件 8.5 的「四分支分发 + 事件流」学诊化——前置拦截命中直接推 token 模板 + done（零 Token）；未命中则 `_llm_route` 后推 routing_decision 卡片；full_pipeline 分支先推 pipeline_plan（三步计划），再逐阶段推 progress；进度来源不重写编排逻辑，而是把 orchestrator 的核心抽取成 async generator `_pipeline_events`（先 yield ("progress", stage) 再 yield ("result", 汇总)），对外暴露 `iter_pipeline`，`run_pipeline` 变成消费它的薄包装（行为不变，既有 7 条编排测试全绿）；material_smith 无需文件上传，学诊的 full_pipeline / build_graph 都能在聊天框直接跑；guidance/追问分支与课件一致推卡片。
+
+**具体动作**：改 `backend/core/orchestrator.py`（抽 `_pipeline_events` + 新增 `iter_pipeline`，run_pipeline 消费同一实现）；改 `backend/api/v1/unified_chat.py`（追加 UnifiedChatRequest / _sse 小工具 / _PIPELINE_PLAN_STEPS / _PROGRESS_LABELS / _stream_pipeline / _stream_build_graph / unified_chat_stream，落库复用 save_pipeline_result）；`requirements.txt` 锁定 sse-starlette==2.1.3；建 `tests/test_unified_chat_stream.py` 6 条（前置拦截零 LLM / full_pipeline 事件序列+落库参数 / build_graph 单 Agent / materials 引导 / clarify 追问 / 链路异常转 error 事件）并加 autouse fixture 重置 sse-starlette 的 AppStatus 全局状态（跨测试 anyio.Event 绑定旧事件循环会炸）；`tests/test_orchestrator.py` 补 3 条（iter_pipeline 进度顺序 / architect 失败短路 / 空输入报错）。
+
+**成果**：pytest +9，累计 92 passed——full_pipeline 的 SSE 事件序列钉死为 routing_decision → pipeline_plan → progress(architect/material_smith/critic) → result(含 run_id/target_graph_id/material_set_id 与 fully_valid) → done；任何分支都保证 done 收尾，链路异常转 error 事件不断流。
+
+## 节点 C3 · 路由聚合与 main 集成
+
+**节点目标**：把统一入口挂进总路由并完成应用装配：/chat 路由入 api_router、main.py 补 CORS 与关闭钩子、端到端验证真实 JWT 下的 SSE 流。
+
+**实现思路**：照课件 8.6 的装配顺序——router.py 带前缀聚合（/chat 放最前，语义上是「总机」主入口，/auth 与 /pipeline 是「分机」）；main.py 只做连线：lifespan 启动跑幂等迁移、关闭时 LLMFactory.clear_cache()；CORSMiddleware 放开本地前端开发端口（3000/5173/8080）；Windows conda 的 _lzma DLL 搜索路径修复照课件保留。
+
+**具体动作**：改 backend/api/router.py（include unified_chat 到 /chat 前缀）、backend/main.py（CORS 中间件 + lifespan 关闭清 LLM 缓存 + Windows DLL 修复）；建 tests/test_integration_chat.py 4 条（/api/v1/chat/stream 已挂载 / CORSMiddleware 已安装 / 未带 token 拒访 / 真实登录拿 JWT 后走 SSE 流收到 token+done）。
+
+**成果**：pytest +4，累计 96 passed；路由表：POST /api/v1/chat/stream、POST /api/v1/auth/{register,login}、GET /api/v1/auth/me、POST /api/v1/pipeline/run、GET /api/v1/pipeline/runs。
+
+## C 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 96 passed（阶段 B 70 → C 阶段 +26：C1 13 条 + C2 9 条 + C3 4 条） |
+| 统一入口 | POST /api/v1/chat/stream（SSE，JWT 鉴权） |
+| 前置拦截 | 五类社交/元场景（问候/感谢/道别/身份/功能）零 Token 模板回复；精确匹配整句相等，不进 LLM |
+| LLM 路由 | 五类 label（full_pipeline / build_graph / materials / review / clarify），异常/非法降级 full_pipeline |
+| SSE 事件 | routing_decision / pipeline_plan / progress / result / guidance / token / error / done |
+| 四分支分发 | full_pipeline 流式全链路+落库 / build_graph 只跑 Architect / materials·review 引导 / clarify 追问 |
+| 编排流式版 | orchestrator.iter_pipeline（progress: architect→material_smith→critic + result），run_pipeline 共用同一实现 |
+| 应用装配 | router 聚合 /chat /auth /pipeline；main.py CORS + 关闭清 LLM 缓存 + Windows DLL 修复 |
+| 依赖 | requirements.txt 锁定 sse-starlette==2.1.3 |
+
+#d 阶段 C 已知缺口（不粉饰）
+
+1. **真实 DeepSeek 联调未在本轮跑**：C 阶段 26 条新测试全部离线（Fake LLM / monkeypatch 路由与链路）；真实链路需 `python -m uvicorn backend.main:app --port 8000` 后带 JWT 调 `POST /api/v1/chat/stream`（会消耗配额）。
+2. **多轮记忆 Checkpointer 未接**：统一入口按单轮执行，session_id 仅作标识透传，未挂 LangGraph checkpointer 做上下文延续。
+3. **token 事件只用于前置拦截模板**：学诊三个 Agent 的输出是结构化 JSON（靶图/材料/评审），以 result 事件整体推送；未做逐字流式 token。
+4. **MCP 工具层、Langfuse 监控未实现**：课件其余扩展仍记入后续节点。
+
+#e 阶段 C 复跑命令
+
+```
+python -m pytest -q                             # 96 passed
+python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/stream
+# 带 JWT 调统一入口（登录后）：POST /api/v1/chat/stream {"session_id":"s1","message":"你好"}
+```
+
+

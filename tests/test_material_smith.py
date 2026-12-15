@@ -1,244 +1,186 @@
-"""只测编排逻辑：切分、并发上限、重写次数、兜底、阶段二依赖。"""
+# tests/test_material_smith.py
+# MaterialSmith Agent（LangGraph 图）验证：槽位规划、两阶段 fan-out、模板兜底、三层兜底。
 import json
 
 import pytest
 
-from learningdiagnoser.agents import material_smith as ms
-from learningdiagnoser.agents.critic import DIMENSION_KEYS, Critic
-from learningdiagnoser.agents.material_smith import (
-    Material,
-    MaterialSmith,
-    plan_explain_shards,
-    plan_verify_shards,
-)
-from learningdiagnoser.core.config import settings
-from learningdiagnoser.core.exceptions import RetryableLlmError
-from learningdiagnoser.core.llm import FakeLlm
-
-GRAPH = {
-    "knowledge_class": "relation_with_context",
-    "submodels": [
-        {"id": "sm1", "role": "input_concept", "model_type": "discriminative",
-         "materials_required": ["upper", "positive", "negative", "contrast", "verify"]},
-        {"id": "sm3", "role": "relation", "model_type": "associative", "mediators": ["topK"],
-         "materials_required": ["upper", "factor", "relation", "verify"]},
-    ],
-}
+import backend.core.retry as retry_mod
+from backend.agents.material_smith.graph import MATERIAL_SMITH_GRAPH, run_material_smith
+from backend.agents.material_smith.nodes import plan_slots
+from backend.core.exceptions import InvalidInputError, LLMAPIError
+from backend.rules.material_rules import RELATION_KEYWORDS
 
 
-def silence_rules(monkeypatch) -> None:
-    """编排测试不受语义规则影响：单条与整组规则一起置空。"""
-    monkeypatch.setattr(ms, "validate_material", lambda g, m: [])
-    monkeypatch.setattr(ms, "validate_materials", lambda g, mats: [])
+def _simple_graph() -> dict:
+    return {
+        "knowledge_class": "concept_only",
+        "submodels": [
+            {
+                "id": "sm1",
+                "role": "input_concept",
+                "name": "向量召回",
+                "model_type": "discriminative",
+                "output_space": {"concept": "向量召回", "negative": ["关键词召回"]},
+                "contrast_set": ["关键词召回"],
+                "materials_required": ["upper", "positive", "negative", "verify"],
+            }
+        ],
+        "deps": [],
+        "entry": ["sm1"],
+        "exit": ["sm1"],
+    }
 
 
-def test_explain_shards_exclude_verify():
-    shards = plan_explain_shards(GRAPH)
-    assert all(s.type != "verify" for s in shards)
-    assert len(shards) == 10      # sm1: 1+3+2+1 ; sm3: 1+1+1
+class FakeMaterialLLM:
+    """按 prompt 中的槽位类型造合法材料；bad_types 里的类型一律给坏输出。"""
+
+    def __init__(self, *, bad_types: set[str] | None = None, record: list | None = None):
+        self.bad_types = bad_types or set()
+        self.calls = 0
+        self.record = record if record is not None else []
+
+    async def ainvoke(self, messages):  # noqa: ANN001
+        self.calls += 1
+        payload = json.loads(messages[1]["content"])
+        self.record.append(payload)
+        slot = payload["slot"]
+        sub = payload["submodel"]
+        mtype = slot["type"]
+        if mtype in self.bad_types:
+            return {"title": "bad", "content": "什么都不对", "align": {}, "causal": None}
+        space = sub.get("output_space") or {}
+        concept = space.get("concept") or "概念"
+        negative = (space.get("negative") or ["其他"])[0]
+        rt = sub.get("relation_type") or "positive"
+        if mtype == "positive":
+            return {
+                "title": "正例",
+                "content": f"场景中出现了 {concept} 的典型表现",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+            }
+        if mtype == "negative":
+            return {
+                "title": "负例",
+                "content": f"该现象 {negative} 不是 {concept}",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+            }
+        if mtype == "contrast":
+            return {
+                "title": "对比",
+                "content": f"{concept} 的对比例子",
+                "align": {"lower_refs": ["例A", "例B"]},
+                "causal": {"cause": "c", "effect": "e"},
+            }
+        if mtype == "lower":
+            return {
+                "title": "下料",
+                "content": f"{concept} 的下料例子",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+            }
+        if mtype == "relation":
+            kw = RELATION_KEYWORDS.get(rt, ("正相关",))[0]
+            return {
+                "title": "关系",
+                "content": f"{concept} 呈{kw}关系",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+                "relation_type": rt,
+            }
+        if mtype == "factor":
+            return {
+                "title": "因素",
+                "content": f"{concept} 的因素材料",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+                "variables": sub.get("mediators") or [],
+            }
+        if mtype == "verify":
+            return {
+                "title": "验证",
+                "content": f"请判断未见的场景 X 是否属于 {concept}",
+                "align": {},
+                "causal": {"cause": "c", "effect": "e"},
+            }
+        return {
+            "title": mtype,
+            "content": f"{concept} 的 {mtype} 材料",
+            "align": {},
+            "causal": {"cause": "c", "effect": "e"},
+        }
 
 
-def test_verify_shards_are_second_stage_only():
-    assert {s.submodel_id for s in plan_verify_shards(GRAPH)} == {"sm1", "sm3"}
+def test_plan_slots_min_count():
+    slots = plan_slots(_simple_graph())
+    counts: dict[str, int] = {}
+    for s in slots:
+        counts[s["type"]] = counts.get(s["type"], 0) + 1
+    assert counts == {"upper": 1, "positive": 3, "negative": 2, "verify": 1}
+    assert all(s["material_id"].startswith("mat_sm1_") for s in slots)
 
 
-@pytest.mark.asyncio
-async def test_concurrency_is_capped(monkeypatch):
-    silence_rules(monkeypatch)
-    fake = FakeLlm()
-    smith = MaterialSmith(fake)
-    result = await smith.build(GRAPH, {})
-    assert fake.peak <= settings.max_concurrency
-    assert result.ok and result.fully_valid
+def test_graph_has_expected_nodes():
+    names = set(MATERIAL_SMITH_GRAPH.get_graph().nodes.keys())
+    assert {"plan", "generate_explain", "generate_verify", "validate"} <= names
 
 
-@pytest.mark.asyncio
-async def test_rewrite_injects_previous_errors(monkeypatch):
-    """重写时必须把上一轮 Issue 回灌，否则重写只是一次重掷骰子。"""
-    calls = {"n": 0}
-
-    def flaky(graph, material):
-        calls["n"] += 1
-        return [] if calls["n"] > 1 else [ms.Issue("M5", "causal_missing", "/causal", "缺因果")]
-
-    monkeypatch.setattr(ms, "validate_material", flaky)
-    monkeypatch.setattr(ms, "validate_materials", lambda g, mats: [])
-    fake = FakeLlm()
-
-    result = await MaterialSmith(fake).build(GRAPH, {})
-
-    assert result.ok
-    retried = [c for c in fake.calls if "previous_errors" in c]
-    assert len(retried) == 1
-    assert retried[0]["previous_errors"][0]["rule"] == "M5"
-    assert set(retried[0]["previous_errors"][0]) == {"rule", "code", "path", "message"}
+async def test_all_generated_ok():
+    fake = FakeMaterialLLM()
+    result = await run_material_smith(_simple_graph(), llm=fake)
+    assert result["status"] == "ok"
+    assert result["issues"] == []
+    assert result["degraded_count"] == 0
+    assert result["slot_count"] == 7
+    assert len(result["materials"]) == 7
+    assert all(m["source"] == "generated" for m in result["materials"])
+    types = [m["type"] for m in result["materials"]]
+    assert types.count("positive") == 3
+    assert types.count("negative") == 2
+    assert types.count("verify") == 1
 
 
-@pytest.mark.asyncio
-async def test_template_fallback_after_two_rewrites(monkeypatch):
-    monkeypatch.setattr(
-        ms, "validate_material",
-        lambda g, m: [ms.Issue("M5", "causal_missing", "/causal", "缺因果")],
-    )
-    monkeypatch.setattr(ms, "validate_materials", lambda g, mats: [])
-    result = await MaterialSmith(FakeLlm()).build(GRAPH, {})
-
-    assert not result.ok
-    assert all(m.source == "template" for m in result.materials)
-    assert len(result.degraded) == len(result.materials)
-
-
-@pytest.mark.asyncio
-async def test_verify_prompt_carries_existing_titles(monkeypatch):
-    silence_rules(monkeypatch)
-    fake = FakeLlm()
-    await MaterialSmith(fake).build(GRAPH, {})
-    verify_calls = [c for c in fake.calls if c.get("material_type") == "verify"]
-    assert verify_calls
-    assert all("existing_examples" in c for c in verify_calls)
-    assert all("instruction" in c for c in verify_calls)
+async def test_bad_slot_falls_to_template():
+    fake = FakeMaterialLLM(bad_types={"positive"})
+    result = await run_material_smith(_simple_graph(), llm=fake)
+    # 三个 positive 槽位都落模板，其余槽位不受影响
+    bad = [m for m in result["materials"] if m["type"] == "positive"]
+    assert len(bad) == 3
+    assert all(m["source"] == "template" for m in bad)
+    others = [m for m in result["materials"] if m["type"] != "positive"]
+    assert all(m["source"] == "generated" for m in others)
+    assert result["degraded_count"] == 3
+    assert result["issues"] == []  # 模板本身结构合法
 
 
-@pytest.mark.asyncio
-async def test_one_shard_failure_does_not_kill_batch(monkeypatch):
-    silence_rules(monkeypatch)
-    fake = FakeLlm(fail_on={"sm3/factor"})
-    result = await MaterialSmith(fake).build(GRAPH, {})
-    assert len(result.materials) == 11     # 12 槽位 - 1 失败
-    assert any("sm3/factor" in d for d in result.degraded)
+async def test_verify_stage_sees_existing_materials():
+    record: list = []
+    fake = FakeMaterialLLM(record=record)
+    await run_material_smith(_simple_graph(), llm=fake)
+    verify_calls = [p for p in record if p["slot"]["type"] == "verify"]
+    assert len(verify_calls) == 1
+    assert "existing_materials_summary" in verify_calls[0]
+    assert len(verify_calls[0]["existing_materials_summary"]) > 0
 
 
-@pytest.mark.asyncio
-async def test_set_level_gaps_are_reported_not_silently_passed(monkeypatch):
-    """只跑单片规则时，整组缺口会被静默放行；整组规则必须在 build 里补一次。"""
-    monkeypatch.setattr(ms, "validate_material", lambda g, m: [])
-    graph = {"knowledge_class": "concept_only", "submodels": [
-        {"id": "sm1", "role": "input_concept", "model_type": "discriminative",
-         "output_space": {"concept": "Hybrid 召回", "negative": ["单路向量召回"]},
-         "materials_required": ["positive", "verify"]},
-    ]}
-    result = await MaterialSmith(FakeLlm()).build(graph, {})
+async def test_llm_failure_falls_to_fallback(monkeypatch):
+    monkeypatch.setattr(retry_mod, "RETRY_DELAYS", [0.0, 0.0])
 
-    assert result.ok                          # 每片都合法
-    assert not result.fully_valid             # 但整套缺负例（M2 要求 ≥ 2）
-    assert "negative_too_few" in {i.code for i in result.issues}
+    class FailLLM:
+        calls = 0
 
+        async def ainvoke(self, messages):  # noqa: ANN001
+            FailLLM.calls += 1
+            raise LLMAPIError("boom")
 
-def test_summarize_only_titles():
-    materials = [
-        Material("m1", "sm1", "positive", "正例A", "很长的正文" * 50),
-        Material("m2", "sm1", "negative", "负例B", "很长的正文" * 50),
-    ]
-    hints = ms.summarize_for_verify(materials)
-    assert hints == {"sm1": ["positive:正例A", "negative:负例B"]}
+    result = await run_material_smith(_simple_graph(), llm=FailLLM())
+    assert result["fallback_used"] is True
+    assert result["materials"] == []
+    # 每次尝试内部按槽位并行调用，至少跑满 3 次尝试
+    assert FailLLM.calls >= 3
 
 
-def test_unknown_payload_keys_are_dropped():
-    """模型多给一个键不该让整片崩成异常：schema 外的字段直接丢弃。"""
-    raw = json.dumps({
-        "material_id": "m", "submodel_id": "sm1", "type": "factor",
-        "title": "t", "content": "c", "variables": ["topK"], "extra_note": "多余",
-    })
-    material = ms.parse_material(raw)
-    assert material.variables == ["topK"]
-    assert not hasattr(material, "extra_note")
-
-
-# ---------- 槽位拆分：凑满 M2 的正例 3 / 负例 2 ----------
-def test_discriminative_model_expands_into_m2_slots():
-    shards = plan_explain_shards(GRAPH)
-
-    positives = [s for s in shards if s.submodel_id == "sm1" and s.type == "positive"]
-    negatives = [s for s in shards if s.submodel_id == "sm1" and s.type == "negative"]
-
-    assert len(positives) == 3 and len(negatives) == 2
-    assert [s.slot for s in positives] == [0, 1, 2]
-    assert [s.material_id for s in positives] == [
-        "mat_sm1_positive_1", "mat_sm1_positive_2", "mat_sm1_positive_3",
-    ]
-    # 不在 MIN_COUNT 里的类型默认 1 槽（两个子模型各一条 upper）
-    assert len([s for s in shards if s.type == "upper"]) == 2
-
-
-@pytest.mark.asyncio
-async def test_fully_valid_when_every_slot_is_generated(monkeypatch):
-    silence_rules(monkeypatch)
-
-    result = await MaterialSmith(FakeLlm()).build(GRAPH, {})
-
-    assert len(result.expected_slots) == 12          # 10 explain + 2 verify
-    assert result.missing_slots == []
-    assert all(m.source == "generated" for m in result.materials)
-    assert result.fully_valid is True
-
-
-@pytest.mark.asyncio
-async def test_bad_slot_falls_back_to_template_without_touching_others(monkeypatch):
-    """单槽位连续重写仍不合法 → 只该槽位落 template，其余槽位照常产出。"""
-    def only_second_positive_is_bad(graph, material):
-        if material.material_id == "mat_sm1_positive_2":
-            return [ms.Issue("M5", "causal_missing", "/causal", "缺因果")]
-        return []
-
-    monkeypatch.setattr(ms, "validate_material", only_second_positive_is_bad)
-    monkeypatch.setattr(ms, "validate_materials", lambda g, mats: [])
-
-    result = await MaterialSmith(FakeLlm()).build(GRAPH, {})
-
-    templates = [m for m in result.materials if m.source == "template"]
-    assert [m.material_id for m in templates] == ["tpl_sm1_positive_2"]
-    assert result.missing_slots == ["mat_sm1_positive_2"]
-    assert result.fully_valid is False
-    assert len([m for m in result.materials if m.source == "generated"]) == 11
-
-
-# ---------- Critic 接入：结构全过不等于可以交付 ----------
-@pytest.mark.asyncio
-async def test_critic_is_wired_and_blocks_fully_valid(monkeypatch):
-    """单维低分的评审必须能把整套从「fully_valid」拉下来，而 M 规则依旧全过。"""
-    silence_rules(monkeypatch)
-    failing = Critic(FakeLlm(review_scores={"alignment": 2.0}))
-
-    result = await MaterialSmith(FakeLlm(), critic=failing).build(GRAPH, {})
-
-    assert result.issues == []                                    # M1–M8 全过
-    assert result.missing_slots == []
-    assert result.critic is not None and result.critic.passed is False
-    assert [i.rule for i in result.critic.issues] == ["C1"]
-    assert result.fully_valid is False
-
-
-@pytest.mark.asyncio
-async def test_critic_scores_are_part_of_the_result(monkeypatch):
-    """默认评审走同一个 client：六维全过时 fully_valid 仍为 True，且分数六键齐备。"""
-    silence_rules(monkeypatch)
-
-    result = await MaterialSmith(FakeLlm()).build(GRAPH, {})
-
-    assert result.critic is not None
-    assert set(result.critic.scores) == set(DIMENSION_KEYS)
-    assert result.critic.passed is True
-    assert result.fully_valid is True
-
-
-@pytest.mark.asyncio
-async def test_transient_rate_limit_is_retried_at_shard_level(monkeypatch):
-    """分片撞到 429 应该原地重发，而不是直接把该槽位降级成模板。"""
-    silence_rules(monkeypatch)
-    fake = FakeLlm()
-    real = fake.complete_json
-    failures = {"left": 1}
-
-    async def flaky(*, system: str, user: str, schema_hint: str) -> str:
-        if failures["left"] > 0:
-            failures["left"] -= 1
-            raise RetryableLlmError("DeepSeek 返回 HTTP 429（可重试）")
-        return await real(system=system, user=user, schema_hint=schema_hint)
-
-    monkeypatch.setattr(fake, "complete_json", flaky)
-
-    result = await MaterialSmith(fake).build(GRAPH, {})
-
-    assert result.degraded == []                    # 没有槽位落模板
-    assert result.missing_slots == []
-    assert failures["left"] == 0                    # 重发确实发生了一次
+async def test_invalid_graph_raises():
+    with pytest.raises(InvalidInputError):
+        await run_material_smith({})

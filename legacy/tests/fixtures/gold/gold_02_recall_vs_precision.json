@@ -1,0 +1,49 @@
+{
+  "target_id": "gold_02_recall_vs_precision",
+  "version": 1,
+  "status": "confirmed",
+  "knowledge": "召回率 与 准确率",
+  "knowledge_class": "concept_only",
+  "learner_id": "gold_learner_zero",
+  "created_by": "human_gold",
+  "four_dim": { "origin": "inherit", "direction": "bottom_up", "agent": "human", "reuse": null },
+  "submodels": [
+    {
+      "id": "sm1",
+      "role": "output_concept",
+      "name": "召回率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": ["分母是否为库中全部相关文档", "分子是否为被召回的文档数"],
+        "notes": "看分母：召回率的分母是「应召回的全集」，不是「已召回的集合」"
+      },
+      "output_space": { "concept": "召回率", "negative": ["准确率"] },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": ["准确率"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] }
+    },
+    {
+      "id": "sm2",
+      "role": "output_concept",
+      "name": "准确率",
+      "model_type": "discriminative",
+      "input_space": {
+        "signal": ["分母是否为系统实际返回的结果数"],
+        "notes": "与 sm1 成对出现，两者的分母差异是唯一判据"
+      },
+      "output_space": { "concept": "准确率", "negative": ["召回率"] },
+      "mediators": [],
+      "relation_type": null,
+      "properties": [],
+      "contrast_set": ["召回率"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] }
+    }
+  ],
+  "deps": [],
+  "entry": ["sm1", "sm2"],
+  "exit": ["sm1", "sm2"]
+}

@@ -1,0 +1,38 @@
+{
+  "target_id": "gold_07_cephalosporin_alcohol",
+  "version": 1,
+  "status": "draft",
+  "knowledge": "头孢配酒有毒（表述转换为「行为→后果」的推测关系）",
+  "knowledge_class": "relation_with_context",
+  "learner_id": "gold_learner_zero",
+  "created_by": "draft_single_annotator",
+  "four_dim": { "origin": "inherit", "direction": "bottom_up", "agent": "human", "reuse": null },
+  "submodels": [
+    { "id": "sm1", "role": "input_concept", "name": "头孢类药物", "model_type": "discriminative",
+      "input_space": { "signal": ["药品名是否含头孢菌素类成分"], "notes": "看成分，不看商品名" },
+      "output_space": { "concept": "头孢类药物", "negative": ["非头孢类抗生素"] },
+      "mediators": [], "relation_type": null, "properties": [],
+      "contrast_set": ["非头孢类抗生素"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] } },
+    { "id": "sm2", "role": "output_concept", "name": "双硫仑样反应", "model_type": "discriminative",
+      "input_space": { "signal": ["是否出现面部潮红、心悸、呼吸困难等一组症状"], "notes": "是一组症状，不是单一指标" },
+      "output_space": { "concept": "双硫仑样反应", "negative": ["普通醉酒反应"] },
+      "mediators": [], "relation_type": null, "properties": [],
+      "contrast_set": ["普通醉酒反应"],
+      "materials_required": ["upper", "lower", "positive", "negative", "contrast", "verify"],
+      "mastery": { "level": 0, "evidence": [] } },
+    { "id": "sm3", "role": "relation", "name": "服头孢后饮酒 → 双硫仑样反应", "model_type": "associative",
+      "input_space": { "signal": ["服药后是否饮酒", "饮酒距服药的时间间隔"], "notes": "原句「有毒」是性质表述，须还原成推测关系" },
+      "output_space": { "concept": "双硫仑样反应", "negative": [] },
+      "mediators": ["饮酒量", "个体代谢差异"], "relation_type": "positive", "properties": [],
+      "contrast_set": [],
+      "materials_required": ["upper", "lower", "factor", "relation", "verify"],
+      "mastery": { "level": 0, "evidence": [] } }
+  ],
+  "deps": [
+    { "from": "sm1", "to": "sm3", "kind": "required" },
+    { "from": "sm2", "to": "sm3", "kind": "required" }
+  ],
+  "entry": ["sm1", "sm2"], "exit": ["sm3"]
+}
