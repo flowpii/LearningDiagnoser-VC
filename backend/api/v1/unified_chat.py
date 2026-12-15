@@ -41,6 +41,7 @@ _LABEL_DISPLAY = {
     "build_graph": "拆解靶图",
     "materials": "生成材料",
     "review": "语义评审",
+    "info": "信息（记忆流程）",
     "clarify": "意图澄清",
 }
 
@@ -57,6 +58,13 @@ _GUIDANCE = {
         "完成「拆靶图 → 配材料 → 语义评审」。",
         "action_label": "前往全链路接口",
         "action_url": "/api/v1/pipeline/run",
+    },
+    "info": {
+        "message": "该内容是「信息」而非「知识」。《学习观》：记忆的对象是信息，学习的对象是知识；"
+        "信息适合走记忆流程（记住即可），不需要渐构靶图，也不适用「泛化到未见情况」的学习验证。"
+        "如果你其实想学某个可泛化的知识，请换个说法告诉我。",
+        "action_label": "",
+        "action_url": "",
     },
 }
 
@@ -157,11 +165,15 @@ def _pre_filter(text: str) -> str | None:
 # ── LLM 意图路由 ───────────────────────────────────────────────
 _ROUTE_PROMPT = """判断用户需求应路由到学诊系统的哪个功能。
 
+先判断内容属于「知识」还是「信息」（《学习观》）：学习针对知识（可建构可泛化到未见情况的模型），
+记忆针对信息（需要原样记住的事实/数据/已发生的具体事件，不要求举一反三）。
+
 可选功能：
 - full_pipeline : 用户给出一个待学知识点，希望完成「拆靶图 → 配材料 → 语义评审」全链路
 - build_graph   : 用户明确只要求拆出渐构靶图，不需要材料
 - materials     : 用户只要求生成学习材料（需要已有靶图，统一入口不直接执行）
 - review        : 用户只要求对材料做语义评审（需要已有材料，统一入口不直接执行）
+- info          : 用户输入的是信息（要记忆的事实、新闻、数据、已发生的具体事件），应走记忆流程而非渐构靶图
 - clarify       : 意图不明确，无法判断，需要追问
 
 严格按以下 JSON 格式返回，不要有其他内容：
@@ -175,6 +187,7 @@ _LABEL_TO_MODE: dict[str, str] = {
     "build_graph": "single",
     "materials": "guidance",
     "review": "guidance",
+    "info": "guidance",
     "clarify": "clarify",
 }
 _VALID_LABELS = frozenset(_LABEL_TO_MODE.keys())

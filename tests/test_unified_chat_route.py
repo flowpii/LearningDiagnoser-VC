@@ -110,6 +110,7 @@ def test_label_to_mode_mapping():
         "build_graph": "single",
         "materials": "guidance",
         "review": "guidance",
+        "info": "guidance",
         "clarify": "clarify",
     }
 
