@@ -1,76 +1,99 @@
 <template>
-  <div>
+  <div class="dashboard">
     <h2>学诊工作台</h2>
     <p class="desc">
-      工作台入口：有进行中的知识渐构则直接列出继续（断点续学，恢复子模型 + 阶段游标）；没有则从新建引导开始。
+      登录落地页：顶部恢复当前进行中的知识渐构，三张功能卡分别进入 AI 诊学助手、继续学习与知识档案。
     </p>
 
-    <el-card class="primary" shadow="hover">
-      <template #header>
-        <div class="card-head">
-          <span>{{ ongoingSessions.length ? '进行中的知识渐构' : '开始新的知识渐构' }}</span>
-          <el-tag v-if="ongoingSessions.length" size="small" type="warning">
-            {{ ongoingSessions.length }} 个进行中
-          </el-tag>
+    <!-- 顶部：当前进行中会话恢复横幅 -->
+    <div class="resume-banner" :class="{ active: Boolean(currentSession) }">
+      <template v-if="currentSession">
+        <div class="banner-main">
+          <el-tag size="small" type="warning">进行中</el-tag>
+          <b>{{ currentSession.knowledge }}</b>
+          <span class="muted">
+            断点：{{ stageLabel(currentSession.stage) }} · 第 {{ currentSession.round || 1 }} 轮
+          </span>
+          <span v-if="currentSession.updated_at" class="muted">
+            · {{ formatTime(currentSession.updated_at) }}
+          </span>
+        </div>
+        <el-button
+          type="primary"
+          size="small"
+          :loading="resuming === currentSession.session_id"
+          @click="resume(currentSession.session_id)"
+        >
+          继续当前学习
+        </el-button>
+      </template>
+      <template v-else>
+        <div class="banner-main">
+          <span class="muted">当前暂无进行中的知识渐构。</span>
         </div>
       </template>
+    </div>
 
-      <!-- 有进行中会话：列会话（GET /sessions） -->
-      <template v-if="ongoingSessions.length">
-        <div
-          v-for="s in ongoingSessions"
-          :key="s.session_id"
-          class="session-item"
-          @click="resume(s.session_id)"
-        >
-          <div class="session-main">
-            <div class="knowledge">{{ s.knowledge }}</div>
-            <div class="muted">
-              断点：{{ stageLabel(s.stage) }} · 第 {{ s.round || 1 }} 轮
-              <template v-if="s.updated_at"> · {{ formatTime(s.updated_at) }}</template>
+    <!-- 三张功能卡：登录落地页只有这三张卡 + 横幅，无其他入口 -->
+    <el-row :gutter="16" class="cards">
+      <el-col :xs="24" :md="8">
+        <el-card class="dash-card" shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">AI 诊学助手</span>
             </div>
-          </div>
-          <el-button type="primary" size="small" @click.stop="resume(s.session_id)">继续学习</el-button>
-        </div>
+          </template>
+          <p class="card-desc">判断你要学什么、带你该去的地方。</p>
+          <p class="card-note muted">知识/信息判别 → 拆靶图 → 配材料 → 语义评审。</p>
+          <el-button type="primary" class="card-btn" @click="openAssistant">开新对话</el-button>
+        </el-card>
+      </el-col>
 
-        <el-collapse class="new-collapse">
-          <el-collapse-item title="开始新的知识渐构" name="new">
-            <div class="start-row">
-              <el-input
-                v-model="knowledge"
-                placeholder="如：求导法则"
-                style="width: 280px"
-                @keydown.enter="onStart"
-              />
-              <el-button type="primary" :loading="starting" :disabled="!knowledge.trim()" @click="onStart">
-                开始学习
+      <el-col :xs="24" :md="8">
+        <el-card class="dash-card continue-card" shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">继续学习</span>
+              <el-tag v-if="ongoingSessions.length" size="small" type="warning">
+                {{ ongoingSessions.length }} 个进行中
+              </el-tag>
+            </div>
+          </template>
+          <template v-if="ongoingSessions.length">
+            <div v-for="s in ongoingSessions" :key="s.session_id" class="session-row">
+              <div class="session-main">
+                <b>{{ s.knowledge }}</b>
+                <span class="muted">{{ stageLabel(s.stage) }} · 第 {{ s.round || 1 }} 轮</span>
+              </div>
+              <el-button
+                size="small"
+                :loading="resuming === s.session_id"
+                @click="resume(s.session_id)"
+              >
+                继续学习
               </el-button>
             </div>
-            <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
-          </el-collapse-item>
-        </el-collapse>
-      </template>
+          </template>
+          <p v-else class="muted card-desc">
+            暂无未完成的学习。去「AI 诊学助手」开新对话，拿到合法材料后开始学习。
+          </p>
+        </el-card>
+      </el-col>
 
-      <!-- 无进行中会话：新建引导 -->
-      <template v-else>
-        <p class="muted">
-          还没有进行中的知识渐构。输入一个待学知识点，开始第一次知识渐构
-          （拆初稿靶图 → 评估学况 → 制定材料 → 继承模型 → 验证模型）。
-        </p>
-        <div class="start-row">
-          <el-input
-            v-model="knowledge"
-            placeholder="如：求导法则"
-            style="width: 280px"
-            @keydown.enter="onStart"
-          />
-          <el-button type="primary" :loading="starting" :disabled="!knowledge.trim()" @click="onStart">
-            开始学习
-          </el-button>
-        </div>
-        <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
-      </template>
-    </el-card>
+      <el-col :xs="24" :md="8">
+        <el-card class="dash-card" shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">知识档案</span>
+            </div>
+          </template>
+          <p class="card-desc">
+            查看跨会话的知识档案：子模型 mastery、系统初稿与学习者表述、验证历史。
+          </p>
+          <el-button class="card-btn" @click="$router.push('/knowledge')">查看知识档案</el-button>
+        </el-card>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
@@ -78,15 +101,29 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { listSessions, startSession } from '../api/learning'
+import { getSession, listSessions } from '../api/learning'
+import { useLearningStore } from '../stores/learning'
 
 const router = useRouter()
-const knowledge = ref('')
-const starting = ref(false)
+const learningStore = useLearningStore()
 const sessions = ref<any[]>([])
+const resuming = ref('')
 
-// 进行中 = 阶段尚未到 done
-const ongoingSessions = computed(() => sessions.value.filter((s) => s.stage !== 'done'))
+const ongoingSessions = computed(() => sessions.value.filter((s) => s && s.stage !== 'done'))
+
+// 当前进行中会话：优先 localStorage 激活的会话，其次最近更新的未完成会话
+const currentSession = computed(() => {
+  const active = learningStore.activeSessionId
+  if (active) {
+    const hit = ongoingSessions.value.find((s) => s.session_id === active)
+    if (hit) return hit
+  }
+  return (
+    [...ongoingSessions.value].sort((a, b) =>
+      String(b.updated_at || '').localeCompare(String(a.updated_at || '')),
+    )[0] || null
+  )
+})
 
 const STAGE_LABELS: Record<string, string> = {
   describe: '描述知识',
@@ -111,31 +148,31 @@ async function loadSessions() {
   try {
     const data = await listSessions(50)
     sessions.value = data.items || []
+    learningStore.setSessions(sessions.value)
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '加载知识渐构失败')
   }
 }
 
-function resume(sessionId: string) {
-  localStorage.setItem('ld_active_session', sessionId)
-  router.push(`/learning?session=${sessionId}`)
+// 一键恢复：GET /sessions/{id} 恢复游标后进入知识渐构
+async function resume(sessionId: string) {
+  if (!sessionId || resuming.value) return
+  resuming.value = sessionId
+  try {
+    const res = await getSession(sessionId)
+    learningStore.setActiveSession(sessionId)
+    learningStore.mergeFailureHistory(sessionId, res.session?.failure_history || [])
+    await router.push({ path: '/learning', query: { session: sessionId } })
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '恢复学习失败')
+  } finally {
+    resuming.value = ''
+  }
 }
 
-async function onStart() {
-  const k = knowledge.value.trim()
-  if (!k || starting.value) return
-  starting.value = true
-  try {
-    const res = await startSession({ knowledge: k })
-    const sid = res.session.session_id
-    localStorage.setItem('ld_active_session', sid)
-    ElMessage.success(`已开始知识渐构：${res.session.knowledge}`)
-    await router.push(`/learning?session=${sid}`)
-  } catch (e: any) {
-    ElMessage.error(e?.response?.data?.detail || '开始知识渐构失败')
-  } finally {
-    starting.value = false
-  }
+// AI 诊学助手：开新对话（组件重新挂载 = 新会话）
+function openAssistant() {
+  router.push('/chat')
 }
 
 onMounted(loadSessions)
@@ -147,49 +184,84 @@ onMounted(loadSessions)
   margin-bottom: 16px;
   line-height: 1.6;
 }
-.primary {
+.resume-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px dashed #dcdfe6;
+  border-radius: 8px;
+  padding: 12px 16px;
   margin-bottom: 16px;
+  background: #fafafa;
+}
+.resume-banner.active {
+  border: 1px solid #f3d19e;
+  background: #fdf6ec;
+}
+.banner-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cards {
+  align-items: stretch;
+}
+.dash-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.dash-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 150px;
 }
 .card-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
-.session-item {
+.card-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+.card-desc {
+  color: #303133;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 0 0 8px;
+}
+.card-note {
+  margin: 0 0 10px;
+}
+.card-btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.session-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  transition: border-color 0.2s;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #ebeef5;
 }
-.session-item:hover {
-  border-color: #409eff;
+.session-row:last-child {
+  border-bottom: none;
 }
-.knowledge {
-  font-size: 16px;
-  font-weight: 700;
-  margin-bottom: 4px;
+.session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .muted {
   color: #909399;
   font-size: 13px;
-}
-.small {
-  margin-top: 8px;
-}
-.start-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-.new-collapse {
-  margin-top: 12px;
 }
 </style>

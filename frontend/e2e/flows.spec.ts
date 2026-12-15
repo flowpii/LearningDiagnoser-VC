@@ -128,6 +128,12 @@ async function login(page: Page) {
     await expect(menu.getByText(name, { exact: true })).toBeVisible()
   }
   await expect(menu).not.toContainText('学习会话')
+  // 学诊工作台：仅恢复横幅 + 三张卡（无其他入口）
+  await expect(page.locator('.resume-banner')).toHaveCount(1)
+  await expect(page.locator('.dash-card')).toHaveCount(3)
+  await expect(page.locator('.dashboard input')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '开新对话' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '查看知识档案' })).toBeVisible()
 }
 
 // 与后端 _session_payload 同形的响应包
@@ -299,9 +305,8 @@ function applyLoopStep(prev: any, body: any): { state: any; event: any } {
   return { state: next, event: { type: 'done', stage: 'done' } }
 }
 
-test('链路1：登录→新建会话→五步循环→复诊回环回到评估学况', async ({ page }) => {
+test('链路1：登录→工作台恢复→五步循环→复诊回环回到评估学况', async ({ page }) => {
   let state = baseSession()
-  let started = false
   await page.route('**/api/v1/**', async (route) => {
     if (await handlePreflight(route)) return
     const req = route.request()
@@ -310,23 +315,17 @@ test('链路1：登录→新建会话→五步循环→复诊回环回到评估�
     if (path === '/api/v1/auth/login' && method === 'POST') return mockLogin(route)
     if (path === '/api/v1/learning/sessions' && method === 'GET') {
       return fulfillJson(route, {
-        items: started
-          ? [
-              {
-                session_id: state.session_id,
-                knowledge: state.knowledge,
-                stage: state.stage,
-                round: state.round,
-                updated_at: '2026-12-15T10:00:00',
-              },
-            ]
-          : [],
-        count: started ? 1 : 0,
+        items: [
+          {
+            session_id: state.session_id,
+            knowledge: state.knowledge,
+            stage: state.stage,
+            round: state.round,
+            updated_at: '2026-12-15T10:00:00',
+          },
+        ],
+        count: 1,
       })
-    }
-    if (path === '/api/v1/learning/sessions/start' && method === 'POST') {
-      started = true
-      return fulfillJson(route, { ...payloadOf(state), resumed: false })
     }
     if (path === `/api/v1/learning/sessions/${state.session_id}` && method === 'GET') {
       return fulfillJson(route, payloadOf(state))
@@ -348,9 +347,11 @@ test('链路1：登录→新建会话→五步循环→复诊回环回到评估�
 
   await login(page)
 
-  // Dashboard 新建引导 → 开始学习
-  await page.getByPlaceholder('如：求导法则').fill('求导法则')
-  await page.getByRole('button', { name: '开始学习' }).click()
+  // 学诊工作台：顶部恢复横幅 + 三卡；从「继续学习」卡一键恢复
+  await expect(page.locator('.resume-banner')).toContainText('求导法则')
+  await expect(page.locator('.resume-banner')).toContainText('描述知识')
+  await expect(page.locator('.continue-card')).toContainText('求导法则')
+  await page.locator('.continue-card').getByRole('button', { name: '继续学习' }).click()
   await page.waitForURL('**/learning?session=s-e2e-1')
   await expect(page.getByRole('heading', { name: '知识渐构' })).toBeVisible()
   await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
@@ -447,7 +448,7 @@ test('链路2：登录→AI 诊学助手 SSE→info 走记忆流程引导卡片'
   })
   await login(page)
 
-  await page.getByRole('menuitem', { name: 'AI 诊学助手' }).click()
+  await page.getByRole('button', { name: '开新对话' }).click()
   await page.waitForURL('**/chat')
   await expect(page.getByRole('heading', { name: 'AI 诊学助手' })).toBeVisible()
   await expect(page.getByText('判断你要学什么、带你该去的地方', { exact: true })).toBeVisible()
@@ -549,7 +550,7 @@ test('链路3：知识档案→断点续学恢复同一子模型与 Coach 阶段
   })
 
   await login(page)
-  await page.getByRole('menuitem', { name: '知识档案' }).click()
+  await page.getByRole('button', { name: '查看知识档案' }).click()
   await page.waitForURL('**/knowledge')
   await expect(page.getByRole('heading', { name: '知识档案' })).toBeVisible()
   await expect(page).toHaveTitle('知识档案 · 学诊 LearningDiagnoser')

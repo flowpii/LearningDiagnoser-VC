@@ -998,3 +998,15 @@ npm run test:e2e
 **验收**：`frontend/src` 全局搜索无「学习会话 / 我的诊断 / 统一对话 / 知识结构档案 / 靶图工作台 / AI 学诊助手」页面名；`npm run build` 通过；`npx playwright test` → 3 passed（含 title、侧栏命名集合、面包屑与页头断言）。
 
 **成果**：命名收敛完成，路由/侧栏/页头/面包屑/document.title/E2E 命名一致；下一步进入第 2 步「学诊工作台三卡」。
+
+## 节点 I2 · 学诊工作台三卡（步 2）
+
+**节点目标**：`/dashboard` 改为登录落地「学诊工作台」：顶部保留当前进行中会话恢复横幅；下方仅保留三张功能卡——AI 诊学助手（开新对话）/ 继续学习（GET /sessions 未完成会话列表，一键恢复）/ 知识档案；移除原「开始诊断」表单等其它入口。
+
+**实现思路**：`DashboardView.vue` 重写为 `resume-banner` + `.cards` 三列 `el-card.dash-card`；当前会话优先取 `stores/learning.activeSessionId` 命中的未完成会话，否则取最近更新的未完成会话；「继续学习」卡直接渲染 `GET /sessions` 过滤 `stage !== 'done'` 列表，单项点击调用 `GET /sessions/{id}` 恢复游标、写回 `stores/learning` 的 activeSession/failureHistory 后跳 `/learning?session=...`；AI 诊学助手卡 `router.push('/chat')` 开新对话；知识档案卡跳 `/knowledge`。无未完成会话时横幅与继续学习卡仅展示空态提示，不提供额外入口。
+
+**具体动作**：重写 `frontend/src/views/DashboardView.vue`；更新 `frontend/e2e/flows.spec.ts`：登录后断言 `.resume-banner` 1 个、`.dash-card` 3 张、`.dashboard input` 0 个、按钮「开新对话」「查看知识档案」存在；链路1改为从工作台「继续学习」卡一键恢复 s-e2e-1 后走五步循环；链路2/3 改用工作台卡片「开新对话」「查看知识档案」进入。
+
+**验收**：`npm run build` 通过；`npx playwright test` → 3 passed（登录落地页只有恢复横幅 + 三张卡，无其他入口/表单；继续学习一键恢复到原 session）。
+
+**成果**：学诊工作台三卡落地，登录落地页入口收敛完成；下一步进入第 3 步「知识渐构三区布局重构」。
