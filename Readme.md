@@ -918,11 +918,11 @@ cd frontend; npm run build
 
 #f H 阶段已知缺口
 
-1. 旧 `frontend/src/views/learning/LearningView.vue`、`frontend/src/views/pipeline/PipelineView.vue` 因编辑期 IDE 保存错误未删除（路由已切到新视图，不影响构建）；待 IDE 状态恢复后可删除。
+1. ~~旧 `frontend/src/views/learning/LearningView.vue`、`frontend/src/views/pipeline/PipelineView.vue` 因编辑期 IDE 保存错误未删除（路由已切到新视图，不影响构建）；待 IDE 状态恢复后可删除。~~ ✅ **已闭环（第 1 步）**：两个旧视图已删除，路由收敛为 登录/我的诊断/统一对话/学习会话/知识档案（+ 调试视图受 `teacher|admin` 守卫）。
 2. 学习会话按步调用单阶段 Agent（LLM 实时耗时），未做后台任务队列与失败重试；Coach 逐段推进依赖 `advance` 调用，非推送式流。
 3. 知识结构 `source_graph` 只存最近一次靶图，无版本历史；学习者表述更新不会自动触发旧靶图失效或重新拆解。
 4. 知识/信息判别依赖 LLM 路由 label；规则层未做硬判；Markdown 仅支持行内加粗/斜体/代码。
-5. 前端仍无 `vue-tsc` 模板类型门禁与 Playwright E2E；真实 DeepSeek 端到端需人工复核。
+5. ~~前端仍无 `vue-tsc` 模板类型门禁与 Playwright E2E；真实 DeepSeek 端到端需人工复核。~~ ✅ **已闭环（第 7 步）**：`npm run build` 已接入 `vue-tsc --noEmit`；Playwright 三条 E2E 全绿（`npm run test:e2e` 3 passed）；E2E 中 LLM 重接口用 route 拦截返回确定性响应，真实 DeepSeek 端到端仍保留 `scripts/verify_frontend.py` 与人工复核。
 
 ## 步骤 1–7 整改台账（前端收敛与工程收尾）
 
@@ -957,7 +957,11 @@ npm run test:e2e
 
 > E2E 覆盖：① 登录 → 新建会话 → 五步循环（describe/evaluate/materials/inherit/verify）→ replan 回环回到 evaluate；② 登录 → 统一对话 SSE → info「这是信息，走记忆流程」引导卡片（不渲染靶图）；③ 知识档案（mastery 与最近验证结果一致）→ 断点续学恢复同一子模型 + 同一 Coach 阶段，并校验 localStorage 中 active session 与 failure_history。真实 DeepSeek 端到端仍可用 `scripts/verify_frontend.py` 与浏览器人工复核。
 
-### 收尾后状态
+### 已闭环的遗留缺口（第 1–7 步同步更新）
 
-- H 阶段已知缺口中第 1 条（旧 `LearningView.vue`/`PipelineView.vue`）已在第 1 步删除，第 5 条（`vue-tsc` 门禁与 Playwright E2E）已在第 7 步补齐。
-- 前端路由：`/login`、`/dashboard`（我的诊断）、`/chat`（统一对话）、`/learning`（学习会话）、`/knowledge`（知识档案）、`/pipeline`（调试视图，仅 teacher/admin）。
+- **旧页面/旧接口并存**（H 缺口 #1）：旧 `LearningView.vue`、`PipelineView.vue` 已在第 1 步删除，`/learning` 指向 `LearningSessionView.vue`、`/pipeline` 指向 `PipelineDebugView.vue` 并加 `role ∈ {teacher, admin}` 守卫；`/graph` 独立页取消，靶图改为 `TargetGraphCanvas` 嵌入学习会话右侧。
+- **构建 chunk 过大**（F 缺口 #5）：第 7 步 `manualChunks` 拆分 vendor，主入口 `index` 5.82 kB（gzip 2.48 kB）、`vendor-element-plus` gzip 256.46 kB，远低于 700 KB gzip 目标。
+- **无模板类型门禁 / 无浏览器 E2E**（F 缺口 #2、H 缺口 #5）：第 7 步 `build` 接入 `vue-tsc --noEmit`，新增 `frontend/e2e/flows.spec.ts` 三条 Playwright E2E（3 passed）。
+- **断点续学与 failure_history 仅服务端**（第 5 步）：新增 `stores/learning.ts` 本地持久化并在 step 成功后增量回写、随 step 请求携带（后端 `SessionStepRequest.failure_history` 一并增量并入）。
+- **前端路由最终态**：`/login`、`/dashboard`（我的诊断单一入口）、`/chat`（统一对话，info 走记忆流程引导卡片）、`/learning`（学习会话，右侧常驻靶图画布）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（教师/调试视图，仅 teacher/admin）。
+- **仍保持开放的边界**：E2E 不调真实 LLM（重接口由 `page.route` 拦截）；真实 DeepSeek 端到端仍需 `scripts/verify_frontend.py` 与人工复核；Element Plus 仍全量引入（仅 chunk 拆分）；Markdown 仅支持行内加粗/斜体/代码。
