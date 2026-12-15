@@ -1,14 +1,14 @@
 <template>
   <div>
-    <h2>我的诊断</h2>
+    <h2>学诊工作台</h2>
     <p class="desc">
-      单一入口：有进行中的学习会话则直接列出会话继续（断点续学，恢复子模型 + 阶段游标）；没有会话则从新建引导开始。
+      工作台入口：有进行中的知识渐构则直接列出继续（断点续学，恢复子模型 + 阶段游标）；没有则从新建引导开始。
     </p>
 
     <el-card class="primary" shadow="hover">
       <template #header>
         <div class="card-head">
-          <span>{{ ongoingSessions.length ? '进行中的学习会话' : '开始新的诊断' }}</span>
+          <span>{{ ongoingSessions.length ? '进行中的知识渐构' : '开始新的知识渐构' }}</span>
           <el-tag v-if="ongoingSessions.length" size="small" type="warning">
             {{ ongoingSessions.length }} 个进行中
           </el-tag>
@@ -34,7 +34,7 @@
         </div>
 
         <el-collapse class="new-collapse">
-          <el-collapse-item title="开始新的诊断" name="new">
+          <el-collapse-item title="开始新的知识渐构" name="new">
             <div class="start-row">
               <el-input
                 v-model="knowledge"
@@ -43,7 +43,7 @@
                 @keydown.enter="onStart"
               />
               <el-button type="primary" :loading="starting" :disabled="!knowledge.trim()" @click="onStart">
-                开始诊断
+                开始学习
               </el-button>
             </div>
             <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
@@ -54,7 +54,7 @@
       <!-- 无进行中会话：新建引导 -->
       <template v-else>
         <p class="muted">
-          还没有进行中的学习会话。输入一个待学知识点，开始第一次诊断
+          还没有进行中的知识渐构。输入一个待学知识点，开始第一次知识渐构
           （拆初稿靶图 → 评估学况 → 制定材料 → 继承模型 → 验证模型）。
         </p>
         <div class="start-row">
@@ -65,7 +65,7 @@
             @keydown.enter="onStart"
           />
           <el-button type="primary" :loading="starting" :disabled="!knowledge.trim()" @click="onStart">
-            开始诊断
+            开始学习
           </el-button>
         </div>
         <p class="muted small">「我想学…」这类口语也可以，系统会自动清洗知识点本体（如「求导法则」）。</p>
@@ -112,7 +112,7 @@ async function loadSessions() {
     const data = await listSessions(50)
     sessions.value = data.items || []
   } catch (e: any) {
-    ElMessage.error(e?.response?.data?.detail || '加载学习会话失败')
+    ElMessage.error(e?.response?.data?.detail || '加载知识渐构失败')
   }
 }
 
@@ -129,10 +129,10 @@ async function onStart() {
     const res = await startSession({ knowledge: k })
     const sid = res.session.session_id
     localStorage.setItem('ld_active_session', sid)
-    ElMessage.success(`已开始诊断：${res.session.knowledge}`)
+    ElMessage.success(`已开始知识渐构：${res.session.knowledge}`)
     await router.push(`/learning?session=${sid}`)
   } catch (e: any) {
-    ElMessage.error(e?.response?.data?.detail || '开始诊断失败')
+    ElMessage.error(e?.response?.data?.detail || '开始知识渐构失败')
   } finally {
     starting.value = false
   }

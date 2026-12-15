@@ -1,4 +1,4 @@
-// 学习会话本地 store（断点续学闭环）：
+// 知识渐构本地 store（断点续学闭环）：
 //   - activeSessionId：当前进行中的会话（与 localStorage ld_active_session 同步）；
 //   - sessions：最近一次 GET /sessions 的列表缓存；
 //   - failureHistory：按 session 增量累积的 failure_history，随 step 请求携带并落 localStorage。

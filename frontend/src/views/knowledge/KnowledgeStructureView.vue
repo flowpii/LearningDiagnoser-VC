@@ -1,8 +1,8 @@
 <template>
   <div>
-    <h2>知识结构档案</h2>
+    <h2>知识档案</h2>
     <p class="desc">
-      跨会话记录学习者的知识结构：每一条知识拆到子模型，记录 mastery（掌握程度，仅由验证结果写回，
+      跨会话记录学习者的知识档案：每一条知识拆到子模型，记录 mastery（掌握程度，仅由验证结果写回，
       未验证不当作学会）、系统初稿与学习者表述两层，以及历次验证历史。
     </p>
 
@@ -11,7 +11,7 @@
       <span class="muted">共 {{ groups.length }} 个知识 · {{ totalSubmodels }} 个子模型</span>
     </div>
 
-    <el-empty v-if="!loading && !groups.length" description="还没有知识结构记录，去「我的诊断」或「学习会话」开始一次学习吧" />
+    <el-empty v-if="!loading && !groups.length" description="还没有知识档案记录，去「学诊工作台」或「AI 诊学助手」开始一次学习吧" />
 
     <el-card v-for="g in groups" :key="g.knowledge" class="block" shadow="never">
       <template #header>
@@ -144,7 +144,7 @@ async function load() {
     groups.value = data.items || []
     store.setSessions(sessionsRes.items || [])
   } catch (e: any) {
-    ElMessage.error(e?.response?.data?.detail || '加载知识结构失败')
+    ElMessage.error(e?.response?.data?.detail || '加载知识档案失败')
   } finally {
     loading.value = false
   }
@@ -181,7 +181,7 @@ async function onContinue(g: any) {
       sid = String(started.session?.session_id || '')
       store.setActiveSession(sid)
       store.mergeFailureHistory(sid, started.session?.failure_history || [])
-      ElMessage.success(`已新建学习会话：${g.knowledge}`)
+      ElMessage.success(`已新建知识渐构：${g.knowledge}`)
     }
     if (sid) await router.push({ path: '/learning', query: { session: sid } })
   } catch (e: any) {

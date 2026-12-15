@@ -1,13 +1,13 @@
 <template>
   <div class="learning-page">
     <div class="page-head">
-      <h2>学习会话</h2>
+      <h2>知识渐构</h2>
       <el-button size="small" @click="demoVisible = true">材料页示例：书表 34-2 偶数</el-button>
     </div>
     <p class="desc">
       按《学习观》第 34 章五步循环，以<strong>模型（子模型）</strong>为单位推进：
       描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型 → 复诊。
-      第二次起从「评估学况」开始；复诊后回到评估学况而非第一屏；会话落库支持断点续学。
+      第二次起从「评估学况」开始；复诊后回到评估学况而非第一屏；进度落库支持断点续学。
     </p>
 
     <el-row :gutter="16">
@@ -16,7 +16,7 @@
         <el-card class="block" shadow="never">
           <template #header>
             <div class="card-head">
-              <span>我的学习会话（断点续学）</span>
+              <span>进行中的知识渐构（断点续学）</span>
               <el-button size="small" link @click="loadSessions">刷新</el-button>
             </div>
           </template>
@@ -39,7 +39,7 @@
         </el-card>
 
         <el-card class="block" shadow="never">
-          <template #header>开始新的学习会话</template>
+          <template #header>开始新的知识渐构</template>
           <el-form label-position="top" size="small">
             <el-form-item label="待学知识点">
               <el-input v-model="newKnowledge" placeholder="如：求导法则" />
@@ -68,16 +68,16 @@
               :disabled="!newKnowledge.trim()"
               @click="onStartSession"
             >
-              开始学习会话
+              开始知识渐构
             </el-button>
           </el-form>
-          <p class="muted tip">继续已有会话请点左侧列表（自动恢复到子模型 + 阶段游标）。</p>
+          <p class="muted tip">继续已有学习请点左侧列表（自动恢复到子模型 + 阶段游标）。</p>
         </el-card>
       </el-col>
 
       <!-- 中：循环主体 -->
       <el-col :span="10">
-        <el-empty v-if="!session" description="选择左侧会话，或开始一个新的学习会话" />
+        <el-empty v-if="!session" description="选择左侧条目，或开始一次新的知识渐构" />
 
         <template v-else>
           <!-- 循环阶段条 -->
@@ -272,14 +272,14 @@
             <div v-else-if="stage === 'done'">
               <el-alert
                 title="泛化能力达标：本轮学习循环完成"
-                description="记忆所验证的是重现已见情况的能力，学习所验证的是泛化未见情况的能力。可前往知识结构档案查看 mastery 与历史。"
+                description="记忆所验证的是重现已见情况的能力，学习所验证的是泛化未见情况的能力。可前往知识档案查看 mastery 与历史。"
                 type="success"
                 :closable="false"
                 show-icon
               />
               <div class="row">
-                <el-button type="primary" @click="$router.push('/knowledge')">查看知识结构档案</el-button>
-                <el-button @click="$router.push('/dashboard')">回到我的诊断</el-button>
+                <el-button type="primary" @click="$router.push('/knowledge')">查看知识档案</el-button>
+                <el-button @click="$router.push('/dashboard')">回到学诊工作台</el-button>
               </div>
             </div>
           </el-card>
@@ -416,7 +416,7 @@
     <!-- 书表 34-2 偶数示例（与聊天流同一份材料，验证渲染一致） -->
     <el-dialog v-model="demoVisible" title="书表 34-2 偶数示例（材料页视角）" width="640px">
       <p class="muted">
-        与「统一对话 → 偶数示例（表 34-2）」同一份材料：统一经 jianggou.ts 解析后由 JianggouParagraph 渲染。
+        与「AI 诊学助手 → 偶数示例（表 34-2）」同一份材料：统一经 jianggou.ts 解析后由 JianggouParagraph 渲染。
       </p>
       <JianggouList :items="materialsToJianggou(EVEN_SAMPLE_MATERIALS)" />
     </el-dialog>

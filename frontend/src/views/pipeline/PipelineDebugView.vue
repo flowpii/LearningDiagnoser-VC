@@ -2,13 +2,14 @@
   <div>
     <div class="head">
       <div>
-        <h2>全链路调试 <el-tag size="small" type="info">教师 / 调试视图</el-tag></h2>
+        <h2>调试视图 <el-tag size="small" type="info">教师 / 调试</el-tag></h2>
         <p class="desc">
-          学习者主线在「我的诊断 → 靶图工作台 → 学习会话 → 知识结构档案」。
-          本页用于调试 Architect → MaterialSmith → Critic 原始产物：SSE 推送进度，可随时取消。
+          学习者主线在「学诊工作台 → 知识渐构（右侧渐构靶图画布）→ 知识档案」；
+          AI 诊学助手负责知识/信息判别与产料。本页用于调试 Architect → MaterialSmith → Critic 原始产物：
+          SSE 推送进度，可随时取消。
         </p>
       </div>
-      <el-button link type="primary" @click="$router.push('/dashboard')">回到我的诊断</el-button>
+      <el-button link type="primary" @click="$router.push('/dashboard')">回到学诊工作台</el-button>
     </div>
 
     <el-card class="block">

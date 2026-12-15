@@ -1,5 +1,9 @@
 <template>
   <div class="chat-page">
+    <div class="chat-head">
+      <h2>AI 诊学助手</h2>
+      <p class="chat-sub">判断你要学什么、带你该去的地方</p>
+    </div>
     <div class="toolbar">
       <el-input v-model="sessionId" placeholder="会话 ID" style="width: 260px" />
       <el-button @click="onLoadHistory">加载历史</el-button>
@@ -12,7 +16,8 @@
 
     <div ref="msgBox" class="messages">
       <div v-if="!messages.length" class="empty">
-        输入一个待学知识点（如「求导法则」），系统会自动路由并走「拆靶图 → 配材料 → 语义评审」全链路。
+        说出你想学的知识点（如「求导法则」），我会判断你要学什么、带你到该去的地方：
+        拆靶图 → 配材料 → 语义评审；如果是信息，则引导你走记忆流程。
       </div>
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
         <div class="bubble">
@@ -254,7 +259,19 @@ async function onSend() {
 .chat-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 120px);
+  height: calc(100vh - 140px);
+}
+.chat-head {
+  margin-bottom: 8px;
+}
+.chat-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.chat-sub {
+  margin: 0;
+  color: #606266;
+  font-size: 13px;
 }
 .toolbar {
   display: flex;

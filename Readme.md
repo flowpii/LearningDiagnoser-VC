@@ -963,5 +963,38 @@ npm run test:e2e
 - **构建 chunk 过大**（F 缺口 #5）：第 7 步 `manualChunks` 拆分 vendor，主入口 `index` 5.82 kB（gzip 2.48 kB）、`vendor-element-plus` gzip 256.46 kB，远低于 700 KB gzip 目标。
 - **无模板类型门禁 / 无浏览器 E2E**（F 缺口 #2、H 缺口 #5）：第 7 步 `build` 接入 `vue-tsc --noEmit`，新增 `frontend/e2e/flows.spec.ts` 三条 Playwright E2E（3 passed）。
 - **断点续学与 failure_history 仅服务端**（第 5 步）：新增 `stores/learning.ts` 本地持久化并在 step 成功后增量回写、随 step 请求携带（后端 `SessionStepRequest.failure_history` 一并增量并入）。
-- **前端路由最终态**：`/login`、`/dashboard`（我的诊断单一入口）、`/chat`（统一对话，info 走记忆流程引导卡片）、`/learning`（学习会话，右侧常驻靶图画布）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（教师/调试视图，仅 teacher/admin）。
+- **前端路由最终态**：`/login`、`/dashboard`（学诊工作台单一入口）、`/chat`（AI 诊学助手，info 走记忆流程引导卡片）、`/learning`（知识渐构，右侧常驻靶图画布）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（调试视图，仅 teacher/admin）。
 - **仍保持开放的边界**：E2E 不调真实 LLM（重接口由 `page.route` 拦截）；真实 DeepSeek 端到端仍需 `scripts/verify_frontend.py` 与人工复核；Element Plus 仍全量引入（仅 chunk 拆分）；Markdown 仅支持行内加粗/斜体/代码。
+
+# 阶段 I：前端 IA 重构与命名统一
+
+## 节点 I1 · 命名收敛（步 1）
+
+**节点目标**：按第 0 步已确认的新 IA 统一命名：`/chat` 保留「AI 诊学助手」并收敛定位为「判断你要学什么、带你该去的地方」；`/learning` 页名恢复「知识渐构」；全站不再把「学习会话」作为页面名；侧栏、页头、面包屑、`document.title` 与 E2E 断言同步改名。
+
+**实现思路**：路由 `meta.title` 作为全站页名的唯一来源——侧栏菜单、顶部面包屑、`document.title`（`router.afterEach` 统一设为 `{页名} · 学诊 LearningDiagnoser`）与各页 `h2` 均对齐该名称；技术标识（后端表 `learning_sessions`、路由 `/learning`、API 路径）不变。
+
+**具体动作**：修改 `frontend/src/router/index.ts`（meta.title：登录/学诊工作台/AI 诊学助手/知识渐构/知识档案/调试视图 + afterEach title）、`components/layout/AppLayout.vue`（侧栏菜单名 + 面包屑 `学诊 LearningDiagnoser / {当前页名}`）、`views/DashboardView.vue`、`views/chat/UnifiedChatView.vue`（页头「AI 诊学助手」+ 定位副标题）、`views/learning/LearningSessionView.vue`、`views/knowledge/KnowledgeStructureView.vue`、`views/pipeline/PipelineDebugView.vue`、`frontend/e2e/flows.spec.ts`（选择器/文案/title/侧栏命名集合断言）。
+
+**文案表（每处命名的原文）**：
+
+| 位置 | 命名原文 | 说明（原值） |
+| :-- | :-- | :-- |
+| 侧栏 `/dashboard` | 学诊工作台 | 原「我的诊断」 |
+| 侧栏 `/learning` | 知识渐构 | 原「学习会话」 |
+| 侧栏 `/knowledge` | 知识档案 | 原「知识结构档案」 |
+| 侧栏 `/chat` | AI 诊学助手 | 原「统一对话」 |
+| 侧栏「教师 / 调试」分组 | 调试视图 | 仅 `role ∈ {teacher, admin}` 可见 |
+| 页头 `/dashboard` | 学诊工作台 | `DashboardView.vue` h2（“开始学习”按钮；进行中的知识渐构） |
+| 页头 `/chat` | AI 诊学助手｜判断你要学什么、带你该去的地方 | `UnifiedChatView.vue` h2 + 定位副标题 |
+| 页头 `/learning` | 知识渐构 | `LearningSessionView.vue` h2；辅助文案「进行中的知识渐构（断点续学）」「开始新的知识渐构」「开始知识渐构」 |
+| 页头 `/knowledge` | 知识档案 | `KnowledgeStructureView.vue` h2（原「知识结构档案」） |
+| 页头 `/pipeline` | 调试视图 | `PipelineDebugView.vue` h2 + 标签「教师 / 调试」；返回按钮「回到学诊工作台」 |
+| 面包屑 | 学诊 LearningDiagnoser / {当前页名} | `AppLayout.vue` 顶栏（如 `学诊 LearningDiagnoser / 学诊工作台`） |
+| document.title | `{页名} · 学诊 LearningDiagnoser` | `router.afterEach`；登录/学诊工作台/AI 诊学助手/知识渐构/知识档案/调试视图 |
+| E2E 断言 | heading：学诊工作台、AI 诊学助手、知识渐构、知识档案；menuitem：AI 诊学助手、知识档案；title 断言；侧栏命名集合含四页名且不含「学习会话」 | `frontend/e2e/flows.spec.ts` |
+| 禁用词 | 「学习会话」（禁止作为页面名） | 后端表名 `learning_sessions` 与历史阶段记录除外；`frontend/src` 已无该词页面名用法 |
+
+**验收**：`frontend/src` 全局搜索无「学习会话 / 我的诊断 / 统一对话 / 知识结构档案 / 靶图工作台 / AI 学诊助手」页面名；`npm run build` 通过；`npx playwright test` → 3 passed（含 title、侧栏命名集合、面包屑与页头断言）。
+
+**成果**：命名收敛完成，路由/侧栏/页头/面包屑/document.title/E2E 命名一致；下一步进入第 2 步「学诊工作台三卡」。

@@ -1,6 +1,6 @@
 // Playwright E2E：三条核心链路（LLM 重接口用 route 拦截返回确定性响应，登录与前端链路真实走 UI）
-//   1. 登录 → 新建会话 → 走完一个子模型五步循环 → 复诊回环
-//   2. 登录 → 统一对话 SSE → info 记忆流程引导卡片
+//   1. 登录 → 新建学习 → 走完一个子模型五步循环 → 复诊回环
+//   2. 登录 → AI 诊学助手 SSE → info 记忆流程引导卡片
 //   3. 知识档案 → 断点续学（恢复同一子模型 + 同一 Coach 阶段 + failure_history 本地 store）
 import { expect, test, type Page, type Route } from '@playwright/test'
 
@@ -119,7 +119,15 @@ async function login(page: Page) {
   await page.getByPlaceholder('密码（如 Learner@123456）').fill('Learner@123456')
   await page.getByRole('button', { name: '登录' }).click()
   await page.waitForURL('**/dashboard')
-  await expect(page.getByRole('heading', { name: '我的诊断' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '学诊工作台' })).toBeVisible()
+  await expect(page).toHaveTitle('学诊工作台 · 学诊 LearningDiagnoser')
+  await expect(page.locator('.el-breadcrumb')).toContainText('学诊工作台')
+  // 侧栏命名集合（禁止把「学习会话」当页面名）
+  const menu = page.locator('.el-menu')
+  for (const name of ['学诊工作台', '知识渐构', '知识档案', 'AI 诊学助手']) {
+    await expect(menu.getByText(name, { exact: true })).toBeVisible()
+  }
+  await expect(menu).not.toContainText('学习会话')
 }
 
 // 与后端 _session_payload 同形的响应包
@@ -340,10 +348,12 @@ test('链路1：登录→新建会话→五步循环→复诊回环回到评估�
 
   await login(page)
 
-  // Dashboard 新建引导 → 开始诊断
+  // Dashboard 新建引导 → 开始学习
   await page.getByPlaceholder('如：求导法则').fill('求导法则')
-  await page.getByRole('button', { name: '开始诊断' }).click()
+  await page.getByRole('button', { name: '开始学习' }).click()
   await page.waitForURL('**/learning?session=s-e2e-1')
+  await expect(page.getByRole('heading', { name: '知识渐构' })).toBeVisible()
+  await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
   await expect(page.getByText('当前步骤：描述知识')).toBeVisible()
   await expect(page.locator('.stream-item')).toHaveCount(1)
 
@@ -397,7 +407,7 @@ test('链路1：登录→新建会话→五步循环→复诊回环回到评估�
   await expect(page.getByText('循环时间线（再诊断看得见）')).toBeVisible()
 })
 
-test('链路2：登录→统一对话 SSE→info 走记忆流程引导卡片', async ({ page }) => {
+test('链路2：登录→AI 诊学助手 SSE→info 走记忆流程引导卡片', async ({ page }) => {
   const sseEvents = [
     {
       type: 'routing_decision',
@@ -437,8 +447,11 @@ test('链路2：登录→统一对话 SSE→info 走记忆流程引导卡片', a
   })
   await login(page)
 
-  await page.getByRole('menuitem', { name: '统一对话' }).click()
+  await page.getByRole('menuitem', { name: 'AI 诊学助手' }).click()
   await page.waitForURL('**/chat')
+  await expect(page.getByRole('heading', { name: 'AI 诊学助手' })).toBeVisible()
+  await expect(page.getByText('判断你要学什么、带你该去的地方', { exact: true })).toBeVisible()
+  await expect(page).toHaveTitle('AI 诊学助手 · 学诊 LearningDiagnoser')
   await page.getByPlaceholder(/例如：我想学/).fill('背单词列表')
   await page.getByRole('button', { name: '发送' }).click()
 
@@ -536,8 +549,10 @@ test('链路3：知识档案→断点续学恢复同一子模型与 Coach 阶段
   })
 
   await login(page)
-  await page.getByRole('menuitem', { name: '知识结构档案' }).click()
+  await page.getByRole('menuitem', { name: '知识档案' }).click()
   await page.waitForURL('**/knowledge')
+  await expect(page.getByRole('heading', { name: '知识档案' })).toBeVisible()
+  await expect(page).toHaveTitle('知识档案 · 学诊 LearningDiagnoser')
   await expect(page.getByText('未完成会话 · 断点续学')).toBeVisible()
   // 知识档案页 mastery 与最近验证结果一致（0.2 → 部分掌握 20%，历史得分 0.2）
   await expect(page.getByText('部分掌握 20%')).toBeVisible()
@@ -546,7 +561,8 @@ test('链路3：知识档案→断点续学恢复同一子模型与 Coach 阶段
   await page.getByRole('button', { name: '继续学习' }).click()
   await page.waitForURL('**/learning?session=s-resume-1')
 
-  await expect(page.getByRole('heading', { name: '学习会话' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '知识渐构' })).toBeVisible()
+  await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
   await expect(page.getByText(/断点续学：继承模型/)).toBeVisible()
   await expect(page.getByText('当前步骤：继承模型')).toBeVisible()
   await expect(page.getByText('游标位置：子模型 sm1 · Coach 阶段 示范')).toBeVisible()

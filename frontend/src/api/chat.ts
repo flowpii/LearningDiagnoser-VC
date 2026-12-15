@@ -1,4 +1,4 @@
-// 统一 AI 学诊助手接口：SSE 流式对话 + 历史查询
+// AI 诊学助手接口：SSE 流式对话 + 历史查询
 import client from './client'
 import { postSse, type SseEvent } from './sse'
 

@@ -100,7 +100,7 @@ export async function saveFormulation(payload: {
   return resp.data
 }
 
-// ── H4 学习会话与五步循环编排（断点续学）────────────────────
+// ── H4 知识渐构与五步循环编排（断点续学）────────────────────
 export interface SessionStartPayload {
   session_id?: string | null
   knowledge: string
