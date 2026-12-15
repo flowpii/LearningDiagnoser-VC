@@ -16,6 +16,7 @@ from backend.agents.coach.session import CoachSession
 from backend.agents.diagnostician.graph import run_diagnostician
 from backend.agents.examiner.graph import run_examiner
 from backend.agents.intake.graph import run_intake
+from backend.agents.replanner.graph import run_replanner
 from backend.core.logger import get_logger
 from backend.dependencies import get_current_user
 
@@ -180,6 +181,35 @@ async def verify_endpoint(
         "learning.verify",
         status=result.get("status"),
         level=result.get("generalization_level"),
+        user_id=current_user.get("user_id"),
+    )
+    return {**result, "learner_id": current_user.get("user_id")}
+
+
+# ── F5 Replanner 复诊 ────────────────────────────────────────
+class ReplanRequest(BaseModel):
+    verification: dict[str, Any] = Field(..., description="VerificationReport（Examiner 产物）")
+    diagnosis: dict[str, Any] | None = Field(None, description="Diagnosis（可选）")
+    failure_history: list[str] | None = Field(
+        None, description="历史失败类型序列（最近在末尾，用于「连续 2 次」触发重拆靶图）"
+    )
+
+
+@router.post("/replan")
+async def replan_endpoint(
+    req: ReplanRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """F5 Replanner：失败类型归类 + 条件回环决策（改材料 or 重拆靶图）。"""
+    result = await run_replanner(
+        req.verification,
+        diagnosis=req.diagnosis,
+        failure_history=req.failure_history,
+    )
+    logger.info(
+        "learning.replan",
+        action=result.get("action"),
+        next_step=result.get("next_step"),
         user_id=current_user.get("user_id"),
     )
     return {**result, "learner_id": current_user.get("user_id")}

@@ -131,6 +131,7 @@ class AgentFallbackHandler:
             "intake": cls._intake_fallback,
             "diagnostician": cls._diagnostician_fallback,
             "examiner": cls._examiner_fallback,
+            "replanner": cls._replanner_fallback,
         }
         handler = fallback_map.get(agent_type)
         if handler:
@@ -208,6 +209,16 @@ class AgentFallbackHandler:
         return {
             "fallback_used": True,
             "items": [],
+            "status": "fallback",
+        }
+
+    @classmethod
+    async def _replanner_fallback(cls) -> dict:
+        """复诊降级：失败归类不可用，由 run_replanner 走规则兜底分类（默认记言当学）。"""
+        logger.info("fallback.replanner_rule_classify")
+        return {
+            "fallback_used": True,
+            "failure_items": [],
             "status": "fallback",
         }
 
