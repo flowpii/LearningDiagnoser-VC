@@ -963,10 +963,53 @@ npm run test:e2e
 - **构建 chunk 过大**（F 缺口 #5）：第 7 步 `manualChunks` 拆分 vendor，主入口 `index` 5.82 kB（gzip 2.48 kB）、`vendor-element-plus` gzip 256.46 kB，远低于 700 KB gzip 目标。
 - **无模板类型门禁 / 无浏览器 E2E**（F 缺口 #2、H 缺口 #5）：第 7 步 `build` 接入 `vue-tsc --noEmit`，新增 `frontend/e2e/flows.spec.ts` 三条 Playwright E2E（3 passed）。
 - **断点续学与 failure_history 仅服务端**（第 5 步）：新增 `stores/learning.ts` 本地持久化并在 step 成功后增量回写、随 step 请求携带（后端 `SessionStepRequest.failure_history` 一并增量并入）。
-- **前端路由最终态**：`/login`、`/dashboard`（学诊工作台单一入口）、`/chat`（AI 诊学助手，info 走记忆流程引导卡片）、`/learning`（知识渐构，右侧常驻靶图画布）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（调试视图，仅 teacher/admin）。
+- **前端路由最终态**：`/login`、`/dashboard`（学诊工作台：恢复横幅 + 三卡）、`/chat`（AI 诊学助手：info 走记忆流程引导卡片，全链路结果卡可「开始学习」）、`/learning`（知识渐构：顶栏 + 左主区单操作卡 + 右栏三 Tab）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（调试视图，仅 teacher/admin）。
 - **仍保持开放的边界**：E2E 不调真实 LLM（重接口由 `page.route` 拦截）；真实 DeepSeek 端到端仍需 `scripts/verify_frontend.py` 与人工复核；Element Plus 仍全量引入（仅 chunk 拆分）；Markdown 仅支持行内加粗/斜体/代码。
 
 # 阶段 I：前端 IA 重构与命名统一
+
+> 本阶段按第 0 步确认的新 IA 完成命名收敛、学诊工作台三卡、知识渐构三区布局与「AI 诊学助手 → 知识渐构」通路；下方总览为最终态，节点 I1–I5 保留每步产物与当时验收记录。当前基线：pytest **258 passed**、`npm run build` 通过、Playwright E2E **4 passed**。
+
+## 阶段 I 总览：最终路由表与命名/布局决策
+
+### 最终路由表
+
+| 路径 | 页名（菜单/页头/title 主体） | 视图 | 守卫 | 职责一句话 | 布局分区 |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `/login` | 登录 | `LoginView.vue` | 否 | 登录认证并按角色落地 | 居中登录卡 |
+| `/dashboard` | 学诊工作台 | `DashboardView.vue` | 仅登录 | 登录落地调度台：当前进度恢复 + 三选一 | 顶部恢复横幅 + 三张功能卡（AI 诊学助手 / 继续学习 / 知识档案），无其他入口 |
+| `/chat` | AI 诊学助手 | `views/chat/UnifiedChatView.vue` | 仅登录 | 「判断你要学什么、带你该去的地方」：判别/路由/产料并交接学习 | 页头 + 工具栏 + SSE 消息流 + 输入区；info 引导卡保持；全链路结果卡「开始学习」 |
+| `/learning` | 知识渐构 | `views/learning/LearningSessionView.vue` | 仅登录 | 唯一学习执行场：按子模型推进五步循环 | 顶栏（子模型进度 + 六阶段指示 + 当前子模型）+ 左主区 60%（唯一操作卡）+ 右栏 40% 三 Tab（靶图画布默认 / 材料包 / 循环时间线）；无会话列表与新建表单 |
+| `/knowledge` | 知识档案 | `views/knowledge/KnowledgeStructureView.vue` | 仅登录 | 跨会话 mastery / 两层表述 / 验证历史 + 续学入口 | 工具条 + 知识卡列表（继续学习恢复或新建） |
+| `/pipeline` | 调试视图 | `views/pipeline/PipelineDebugView.vue` | `teacher/admin` | 全链路 SSE 调试与历史（教师/调试分组） | 表单/进度 + 结果详情 + 历史表 |
+| `/` | — | — | — | 重定向 `/dashboard` | — |
+
+### 命名决策（全站页面名以 `router.meta.title` 为唯一来源）
+
+| 旧页面名 | 最终页面名 | 落地位置 |
+| :-- | :-- | :-- |
+| 我的诊断 | 学诊工作台 | 侧栏、面包屑、h2、document.title、E2E |
+| 学习会话 | 知识渐构 | 同上；全站禁止把「学习会话」当页面名（仅后端技术标识 `learning_sessions`/接口路径保留） |
+| 知识结构档案 | 知识档案 | 同上 |
+| 统一对话 | AI 诊学助手 | 同上；定位副标题「判断你要学什么、带你该去的地方」 |
+| 全链路调试 | 调试视图 | 侧栏「教师 / 调试」分组、h2、title |
+| — | document.title | `{页名} · 学诊 LearningDiagnoser`（`router.afterEach`） |
+| — | 面包屑 | `学诊 LearningDiagnoser / {当前页名}`（`AppLayout.vue`） |
+
+### 布局与交互决策
+
+- **学诊工作台**：仅保留恢复横幅 + 三卡：AI 诊学助手（开新对话 → `/chat`）、继续学习（`GET /sessions` 未完成列表，一键 `GET /sessions/{id}` 恢复并写回 store）、知识档案（→ `/knowledge`）；移除新建表单及其他入口。
+- **知识渐构三区（60/40）**：一次只突出一个主任务。顶栏 `LearningTopBar`（子模型进度 `sm1→sm2…` + 五循环 `describe→evaluate→materials→inherit→verify→replan` + 当前子模型/Coach 阶段）；左主区 `StepActionCard` 只渲染当前步骤唯一操作卡（inherit 为当前 Coach 阶段之一；verify 出题作答；replan 失败类型原书词 + 改方动作；已完成 Coach 阶段折叠为卡内时间线）；右栏 `RightTabsPanel` 三 Tab 默认靶图画布，材料包按子模型分组 + 渐构段落色标，循环时间线含逐事件流，后两个 Tab `lazy` 不同时展开；无 session 仅显示引导主卡。
+- **AI 诊学助手 → 知识渐构**：`label=info` 引导卡片保持现状；全链路结果卡「开始学习」仅 `fully_valid=true && target_graph_id` 时高亮可点，点击 `POST /sessions/start { knowledge, target_graph_id }`（后端复用 `target_graphs` + 最新 `material_sets`）→ 写回本地 store → `/learning?session=...`。
+- **组件拆分**：`LearningSessionView.vue` 255 行；`components/learning/*` 与 `utils/learningEvents.ts` 均 ≤300 行（明细见节点 I3）。
+
+### E2E 断言（`frontend/e2e/flows.spec.ts`，4 条）
+
+- **链路1**：登录 → 工作台恢复 → 五步循环 → 复诊回环；断言工作台仅横幅 + 三卡（无输入框）；知识渐构三区存在、左主区仅 1 张 `.el-card/.step-card`、右栏三 Tab 名称集合与默认仅 1 个可见 pane、主区/整页无「学习会话」「我的诊断」旧页面名；切「循环时间线」查逐事件流后切回「靶图画布」验证阶段状态。
+- **链路2**：AI 诊学助手 SSE → info 引导卡片保持（无计划/靶图/结果/重复 alert）。
+- **链路3**：知识档案 → 断点续学恢复同一子模型 + 同一 Coach 阶段；断言侧栏命名集合精确为 学诊工作台/知识渐构/知识档案/AI 诊学助手、面包屑与 `document.title`、工作台三卡、知识渐构三区与顶栏 6 阶段 + 当前子模型，切时间线验证恢复事件流与 `failure_history` 持久化。
+- **链路4**：AI 诊学助手全链路结果 → 开始学习 → 知识渐构；`fully_valid=false` 按钮可见禁用；`fully_valid=true` 两击内进入并校验请求体 `target_graph_id` / `knowledge`。
+- **命名断言口径**：步 5 原文「无『知识渐构』文案」已确认为笔误，以步 1 为准——断言页名包含「知识渐构」，且全站不把「学习会话」作为页面名。
 
 ## 节点 I1 · 命名收敛（步 1）
 
@@ -1053,3 +1096,22 @@ npm run test:e2e
 **验收**：后端 `pytest -q` → **258 passed**（含新增 2 条）；`npm run build` 通过；`npx playwright test` → **4 passed**（链路2 info 引导卡片回归保持现状，链路4 完成通路与 gating）。
 
 **成果**：对话内容到知识渐构的交接闭环；下一步进入第 5 步「文档同步与 E2E 断言」。
+
+## 节点 I5 · 文档同步与 E2E 断言（步 5）
+
+**节点目标**：将本轮改名与布局决策同步到 Readme 阶段 I 小节与设计方案 6.3 前端表（含最终路由表），补全 E2E 断言，保证文档与代码零漂移。
+
+**文档同步**：
+- `Readme.md`：「阶段 I」新增总览（最终路由表 7 行、命名决策映射、布局与交互决策、4 条 E2E 断言口径），并保留节点 I1–I5 每步产物与验收记录；更新「前端路由最终态」与遗留缺口口径。
+- `AI学诊助手设计方案.md`：基线/技术栈行更新为 `pytest -q 258 passed`、Playwright E2E 4 条；6.2 的 `POST /api/v1/learning/sessions/start` 补充 `target_graph_id` 复用全链路产物；**6.3 前端整节重写**：最终路由表（页名/视图/功能/布局分区）、命名收敛（`meta.title` 唯一来源、面包屑、`document.title`）、工作台三卡、知识渐构三区（`LearningTopBar` / `StepActionCard` / `RightTabsPanel`）、AI 诊学助手「开始学习」通路与 `fully_valid` gating、组件行数约束与 4 条 E2E；8 节补阶段 I 验证与 CI 注释、9/10 节与附录 B 同步口径。
+
+**E2E 断言补全（`frontend/e2e/flows.spec.ts`）**：
+- 侧栏命名集合精确断言：`.el-menu .el-menu-item` 文本为 `学诊工作台 / 知识渐构 / 知识档案 / AI 诊学助手`，且菜单/工作台不含「学习会话」「我的诊断」。
+- 学诊工作台：`.resume-banner` 1 个、`.dash-card` 3 张、`.dashboard input` 0 个，无其他入口。
+- 知识渐构三区：顶栏 6 个循环阶段与当前子模型、左主区 `.main-col .el-card`/`.step-card` 均仅 1 张、右栏 `.right-tabs .el-tabs__item` 为 `靶图画布 / 材料包 / 循环时间线`、默认可见 tab-pane 仅 1 个、页面无「学习会话」「我的诊断」旧页面名、无新建表单输入框；时间线 Tab 懒加载后查看逐事件流。
+- 链路回环与交接：五步循环 + 复诊回 evaluate、info 引导卡片保持、断点续学恢复同一子模型/Coach 阶段与 failure_history、全链路结果卡 `fully_valid` gating 与 `target_graph_id` 两击内进入知识渐构。
+- 命名断言口径：步 5 原文「无『知识渐构』文案」确认为笔误，以步 1 为准（断言包含「知识渐构」页名且无「学习会话」页面名）。
+
+**验收**：`npm run build`（含 `vue-tsc --noEmit`）通过；`npx playwright test` → **4 passed**；后端 `pytest -q` → **258 passed**；设计文档/Readme 与当前代码零漂移。
+
+**成果**：阶段 I 步 1–5 交付闭环；下一步进入第 6 步「markdown-it 替换行内 Markdown，聊天流与事件流统一走 JianggouParagraph 渲染管线」。
