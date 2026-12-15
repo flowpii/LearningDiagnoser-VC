@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 from backend.agents.coach.graph import run_coach
 from backend.agents.coach.session import CoachSession
 from backend.agents.diagnostician.graph import run_diagnostician
+from backend.agents.examiner.graph import run_examiner
 from backend.agents.intake.graph import run_intake
 from backend.core.logger import get_logger
 from backend.dependencies import get_current_user
@@ -153,3 +154,32 @@ async def coach_session_stream(
         yield _sse_payload({"type": "done", "total_steps": plan["total_steps"]})
 
     return EventSourceResponse(event_generator())
+
+
+# ── F4 Examiner 验证 ─────────────────────────────────────────
+class VerifyRequest(BaseModel):
+    graph: dict[str, Any] = Field(..., description="渐构靶图 TargetGraph")
+    materials: list[dict[str, Any]] | None = Field(
+        None, description="已有学习材料（避免出成原题，可不传）"
+    )
+    answers: dict[str, str] | None = Field(
+        None, description="学习者答案（submodel_id → 答案）；不传则只出题不判分"
+    )
+
+
+@router.post("/verify")
+async def verify_endpoint(
+    req: VerifyRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """F4 Examiner：生成未见情境题 + 规则判分/LLM 评分 + 泛化度分级。"""
+    result = await run_examiner(
+        req.graph, materials=req.materials, answers=req.answers
+    )
+    logger.info(
+        "learning.verify",
+        status=result.get("status"),
+        level=result.get("generalization_level"),
+        user_id=current_user.get("user_id"),
+    )
+    return {**result, "learner_id": current_user.get("user_id")}

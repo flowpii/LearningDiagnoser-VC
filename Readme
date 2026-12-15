@@ -670,6 +670,16 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：pytest +9，累计 161 passed；Coach 单 Agent 与两个接口（JSON/SSE）可用。
 
+## 节点 F4 · Examiner 验证 Agent
+
+**节点目标**：对照名册「Examiner 验证：生成未见情境题，区分记忆验证与学习验证，输出泛化度分级；靶图 → VerificationReport；规则判分 + LLM 评分」。第 34 章复核：验证模型——记忆验证看重现已见、学习验证看泛化未见；学习验证材料必须是学习材料之外的未见情况；掌握情况要靠验证材料评估而非复述三个表述；验证需能暴露知识坍缩。
+
+**实现思路**：LangGraph 三节点图 generate（结构化 LLM 为每个子模型出一题：question/expected_answer/reasoning/kind=learn|memory；按靶图子模型顺序整理，漏项用未见情境模板题补齐）→ grade（有答案才判分：先 rule_grade 规则判分——规范化后相同/互相包含得 1.0，否则按期望答案 bigram 召回率；learn 题若传 judge_llm 则用 LLM 评分并限幅 0~1，judge 异常退回规则分）→ summarize（passed/failed 子模型按 0.6 阈值；泛化度分级：未作答 pending；只有记忆题 → none（重现≠学会，附 no_learn_item）；否则均分≥0.85 high / ≥0.6 medium / ≥0.3 low / 否则 none；失败标签 <sid>:failed）。三层兜底：LLM 失败 → _examiner_fallback → run_examiner 返回 pending 报告（不能把未验证当学会）。
+
+**具体动作**：新建 backend/agents/examiner/{__init__, state, prompts, nodes, graph}.py；learning.py 加 POST /api/v1/learning/verify（graph 必填，materials / answers 可选）；llm_factory 加 examiner 路由；retry.py 加 _examiner_fallback；tests/test_examiner.py 9 条（图节点、rule_grade 纯函数、出题+模板补漏项、规则判分汇总/分级、LLM 评分覆盖与异常退回规则分、只有记忆题→none+no_learn_item、三层兜底 pending、非法输入、API 200）。
+
+**成果**：pytest +9，累计 170 passed；Examiner 单 Agent 与 /api/v1/learning/verify 接口可用。
+
 
 
 
