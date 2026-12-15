@@ -29,6 +29,7 @@ from backend.core.memory import build_thread_id, msg_text
 from backend.core.observability import turn_trace
 from backend.core.orchestrator import iter_pipeline
 from backend.db.chat_store import get_chat_session, list_chat_messages, save_chat_turn
+from backend.db.learning_store import sync_knowledge_from_graph
 from backend.db.pipeline_store import save_pipeline_result
 from backend.dependencies import AsyncSessionLocal, get_current_user, get_db
 
@@ -452,6 +453,20 @@ async def _stream_pipeline(
                 created_by=current_user.get("user_id"),
                 tenant_id=current_user.get("tenant_id") or "tenant_default",
             )
+            # H3：全链路产物同步进知识结构库（失败不阻断流式返回）
+            try:
+                graph = result.get("target_graph") or result.get("graph")
+                if isinstance(graph, dict):
+                    async with s.begin_nested():
+                        await sync_knowledge_from_graph(
+                            s,
+                            user_id=str(current_user.get("user_id") or ""),
+                            tenant_id=current_user.get("tenant_id") or "tenant_default",
+                            knowledge=str(result.get("knowledge") or knowledge),
+                            graph=graph,
+                        )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("unified_chat.knowledge_sync_failed", error=str(e))
             await s.commit()
         result = {**result, **ids}
         if turn is not None:

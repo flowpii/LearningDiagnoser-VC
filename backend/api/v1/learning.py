@@ -6,9 +6,11 @@
 from typing import Any
 
 import json
+import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
 from backend.agents.coach.graph import run_coach
@@ -17,8 +19,23 @@ from backend.agents.diagnostician.graph import run_diagnostician
 from backend.agents.examiner.graph import run_examiner
 from backend.agents.intake.graph import run_intake
 from backend.agents.replanner.graph import run_replanner
+from backend.core.learning_loop import (
+    STAGE_LABELS,
+    current_coach_stage,
+    execute_step,
+    new_session_state,
+)
 from backend.core.logger import get_logger
-from backend.dependencies import get_current_user
+from backend.db.learning_store import (
+    fetch_learning_session,
+    list_knowledge_structure,
+    list_learning_sessions,
+    record_verification_mastery,
+    save_learner_formulation,
+    sync_knowledge_from_graph,
+    upsert_learning_session,
+)
+from backend.dependencies import get_current_user, get_db
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -172,11 +189,25 @@ class VerifyRequest(BaseModel):
 async def verify_endpoint(
     req: VerifyRequest,
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """F4 Examiner：生成未见情境题 + 规则判分/LLM 评分 + 泛化度分级。"""
     result = await run_examiner(
         req.graph, materials=req.materials, answers=req.answers
     )
+    knowledge = str(req.graph.get("knowledge") or "").strip()
+    if knowledge and result.get("items"):
+        try:
+            await record_verification_mastery(
+                db,
+                user_id=str(current_user.get("user_id") or ""),
+                tenant_id=current_user.get("tenant_id") or "tenant_default",
+                knowledge=knowledge,
+                graph=req.graph,
+                verification=result,
+            )
+        except Exception as e:  # noqa: BLE001 - 知识结构写入失败不阻断验证响应
+            logger.warning("learning.verify_mastery_sync_failed", error=str(e))
     logger.info(
         "learning.verify",
         status=result.get("status"),
@@ -213,3 +244,293 @@ async def replan_endpoint(
         user_id=current_user.get("user_id"),
     )
     return {**result, "learner_id": current_user.get("user_id")}
+
+
+# ── H3 知识结构库（跨会话持久层）────────────────────────────────
+class FormulationRequest(BaseModel):
+    knowledge: str = Field(..., min_length=1)
+    submodel_id: str = Field(..., min_length=1)
+    input_intro: str = Field("", description="学习者总结的输入内涵表述")
+    output_intro: str = Field("", description="学习者总结的输出内涵表述")
+    mapping_rule: str = Field("", description="学习者总结的映射规律表述（判别模型可写固定格式）")
+    submodel_name: str | None = None
+    model_type: str | None = None
+
+
+class KnowledgeSyncRequest(BaseModel):
+    graph: dict[str, Any] = Field(..., description="渐构靶图（含子模型）")
+    knowledge: str = Field("", description="待学知识（默认取 graph.knowledge）")
+    knowledge_kind: str = Field("knowledge", description="knowledge | info")
+    verification: dict[str, Any] | None = Field(
+        None, description="验证报告（有则同时写回 mastery）"
+    )
+
+
+def _group_knowledge_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    groups: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        k = row["knowledge"]
+        g = groups.setdefault(
+            k,
+            {
+                "knowledge": k,
+                "knowledge_kind": row.get("knowledge_kind"),
+                "submodels": [],
+                "updated_at": row.get("updated_at"),
+            },
+        )
+        g["submodels"].append(
+            {
+                key: row.get(key)
+                for key in (
+                    "submodel_id",
+                    "submodel_name",
+                    "model_type",
+                    "mastery_level",
+                    "mastery_evidence",
+                    "formulations",
+                    "history",
+                    "updated_at",
+                )
+            }
+        )
+        if row.get("updated_at") and (not g["updated_at"] or row["updated_at"] > g["updated_at"]):
+            g["updated_at"] = row["updated_at"]
+    return list(groups.values())
+
+
+@router.get("/knowledge-structure")
+async def get_knowledge_structure(
+    knowledge: str | None = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """知识结构档案：跨会话返回学习者的各知识 → 子模型 mastery / 三表述 / 历史。"""
+    rows = await list_knowledge_structure(
+        db,
+        user_id=str(current_user.get("user_id") or ""),
+        tenant_id=current_user.get("tenant_id") or "tenant_default",
+        knowledge=knowledge,
+    )
+    return {
+        "items": _group_knowledge_rows(rows),
+        "count": len(rows),
+        "learner_id": current_user.get("user_id"),
+    }
+
+
+@router.post("/knowledge-structure/sync")
+async def sync_knowledge_structure(
+    req: KnowledgeSyncRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """把靶图子模型写入知识结构库（系统初稿脚手架）；带 verification 时写回 mastery。"""
+    knowledge = str(req.knowledge or req.graph.get("knowledge") or "").strip()
+    if not knowledge:
+        raise HTTPException(status_code=422, detail="knowledge 不能为空")
+    uid = str(current_user.get("user_id") or "")
+    tid = current_user.get("tenant_id") or "tenant_default"
+    synced = await sync_knowledge_from_graph(
+        db,
+        user_id=uid,
+        tenant_id=tid,
+        knowledge=knowledge,
+        graph=req.graph,
+        knowledge_kind=req.knowledge_kind,
+    )
+    mastery_updated = 0
+    if req.verification:
+        mastery_updated = await record_verification_mastery(
+            db,
+            user_id=uid,
+            tenant_id=tid,
+            knowledge=knowledge,
+            graph=req.graph,
+            verification=req.verification,
+        )
+    return {
+        "knowledge": knowledge,
+        "synced": synced,
+        "mastery_updated": mastery_updated,
+        "learner_id": current_user.get("user_id"),
+    }
+
+
+@router.put("/knowledge-structure/formulation")
+async def put_knowledge_formulation(
+    req: FormulationRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """保存学习者自己总结的靶图三表述（与系统初稿分开存放）。"""
+    row = await save_learner_formulation(
+        db,
+        user_id=str(current_user.get("user_id") or ""),
+        tenant_id=current_user.get("tenant_id") or "tenant_default",
+        knowledge=req.knowledge,
+        submodel_id=req.submodel_id,
+        input_intro=req.input_intro,
+        output_intro=req.output_intro,
+        mapping_rule=req.mapping_rule,
+        submodel_name=req.submodel_name,
+        model_type=req.model_type,
+    )
+    if row is None:
+        raise HTTPException(status_code=422, detail="knowledge 或 submodel_id 非法")
+    return {"item": row, "learner_id": current_user.get("user_id")}
+
+
+# ── H4 学习会话与五步循环编排（以子模型为单位 + 断点续学）──────
+class SessionStartRequest(BaseModel):
+    session_id: str | None = Field(None, max_length=128)
+    knowledge: str = Field(..., min_length=1, max_length=300)
+    graph: dict[str, Any] | None = None
+    materials: list[dict[str, Any]] | None = None
+    profile: dict[str, Any] | None = None
+    knowledge_kind: str = Field("knowledge", description="knowledge | info")
+    stage: str | None = Field(None, description="可选：手动指定起始阶段")
+
+
+class SessionStepRequest(BaseModel):
+    answers: dict[str, str] | None = Field(
+        None, description="验证阶段提交答案（submodel_id → 答案）；不传则只出题"
+    )
+    advance: bool = Field(False, description="继承模型阶段：True 推进到下一阶段")
+
+
+def _session_payload(session: dict[str, Any], *, resumed: bool | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "session": session,
+        "current_stage": current_coach_stage(session),
+        "stage": session.get("stage"),
+        "stage_label": STAGE_LABELS.get(str(session.get("stage") or ""), ""),
+        "current_submodel_id": session.get("current_submodel_id"),
+        "round": session.get("round", 1),
+    }
+    if resumed is not None:
+        payload["resumed"] = resumed
+    return payload
+
+
+@router.post("/sessions/start")
+async def start_learning_session(
+    req: SessionStartRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """开始或恢复学习会话；有 graph 时从评估学况开始，否则从描述知识开始。"""
+    uid = str(current_user.get("user_id") or "")
+    tid = current_user.get("tenant_id") or "tenant_default"
+    sid = (req.session_id or f"s-{uuid.uuid4().hex[:12]}").strip()
+    existing = await fetch_learning_session(db, user_id=uid, tenant_id=tid, session_id=sid)
+    if existing is not None:
+        return {**_session_payload(existing, resumed=True), "learner_id": current_user.get("user_id")}
+    try:
+        state = new_session_state(
+            req.knowledge,
+            graph=req.graph,
+            materials=req.materials,
+            profile=req.profile,
+            knowledge_kind=req.knowledge_kind,
+            stage=req.stage,
+            session_id=sid,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    saved = await upsert_learning_session(db, user_id=uid, tenant_id=tid, session_id=sid, state=state)
+    if saved.get("graph"):
+        await sync_knowledge_from_graph(
+            db,
+            user_id=uid,
+            tenant_id=tid,
+            knowledge=str(saved.get("knowledge") or ""),
+            graph=saved["graph"],
+            knowledge_kind=str(saved.get("knowledge_kind") or "knowledge"),
+        )
+    logger.info("learning.session_start", session_id=sid, user_id=current_user.get("user_id"))
+    return {**_session_payload(saved, resumed=False), "learner_id": current_user.get("user_id")}
+
+
+@router.get("/sessions")
+async def get_learning_sessions(
+    limit: int = 20,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    items = await list_learning_sessions(
+        db,
+        user_id=str(current_user.get("user_id") or ""),
+        tenant_id=current_user.get("tenant_id") or "tenant_default",
+        limit=limit,
+    )
+    return {"items": items, "count": len(items)}
+
+
+@router.get("/sessions/{session_id}")
+async def get_learning_session(
+    session_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """断点续学：按 session_id 恢复会话（子模型 + Coach 阶段游标 + 轮次）。"""
+    session = await fetch_learning_session(
+        db,
+        user_id=str(current_user.get("user_id") or ""),
+        tenant_id=current_user.get("tenant_id") or "tenant_default",
+        session_id=session_id,
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="学习会话不存在")
+    return {**_session_payload(session), "learner_id": current_user.get("user_id")}
+
+
+@router.post("/sessions/{session_id}/step")
+async def step_learning_session(
+    session_id: str,
+    req: SessionStepRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """服务端编排五步循环：每次执行当前阶段的一步并落库。
+
+    - describe/evaluate/materials/inherit/verify/replan 顺序由 learning_loop 决定；
+    - inherit 传 advance=True 推进到下一 Coach 阶段（按子模型推进）；
+    - verify 不传 answers 只出题，传 answers 判分并进入 replan；
+    - replan 后 rematerialize → 回到 evaluate（诊断步）；rebuild_graph → describe。
+    """
+    uid = str(current_user.get("user_id") or "")
+    tid = current_user.get("tenant_id") or "tenant_default"
+    state = await fetch_learning_session(db, user_id=uid, tenant_id=tid, session_id=session_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="学习会话不存在")
+    out = await execute_step(state, answers=req.answers, advance=req.advance)
+    new_state: dict[str, Any] = out["session"]
+    event: dict[str, Any] = out["event"]
+    saved = await upsert_learning_session(
+        db, user_id=uid, tenant_id=tid, session_id=session_id, state=new_state
+    )
+    if event.get("type") == "describe" and saved.get("graph") and event.get("status") != "failed":
+        await sync_knowledge_from_graph(
+            db,
+            user_id=uid,
+            tenant_id=tid,
+            knowledge=str(saved.get("knowledge") or ""),
+            graph=saved["graph"],
+            knowledge_kind=str(saved.get("knowledge_kind") or "knowledge"),
+        )
+    if event.get("type") == "verify_graded" and saved.get("verification"):
+        await record_verification_mastery(
+            db,
+            user_id=uid,
+            tenant_id=tid,
+            knowledge=str(saved.get("knowledge") or ""),
+            graph=saved.get("graph") or {},
+            verification=saved["verification"],
+            round_no=int(saved.get("round") or 1),
+        )
+    payload = _session_payload(saved)
+    payload["event"] = event
+    payload["next_stage"] = saved.get("stage")
+    payload["learner_id"] = current_user.get("user_id")
+    return payload

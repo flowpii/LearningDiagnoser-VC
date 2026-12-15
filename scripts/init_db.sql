@@ -117,6 +117,53 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_messages_thread ON chat_messages (thread_id, created_at);
 
 -- ============================================================
+-- 知识结构库（H3：跨会话记录学习者知识结构与 mastery）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS learner_knowledge (
+    id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id           VARCHAR(64) NOT NULL DEFAULT 'tenant_default',
+    user_id             UUID NOT NULL,
+    knowledge           TEXT NOT NULL,
+    knowledge_kind      VARCHAR(16) NOT NULL DEFAULT 'knowledge',
+    submodel_id         VARCHAR(64) NOT NULL,
+    submodel_name       TEXT,
+    model_type          VARCHAR(32),
+    mastery_level       DOUBLE PRECISION NOT NULL DEFAULT 0,
+    mastery_evidence    JSONB NOT NULL DEFAULT '[]'::jsonb,
+    formulations        JSONB NOT NULL DEFAULT '{}'::jsonb,   -- {system_draft, learner}
+    source_graph        JSONB,
+    history             JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, user_id, knowledge, submodel_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learner_knowledge_user
+    ON learner_knowledge (tenant_id, user_id, knowledge);
+
+-- ============================================================
+-- 学习会话（H4：断点续学 / 五步循环状态 / failure_history）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS learning_sessions (
+    id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id           VARCHAR(64) NOT NULL DEFAULT 'tenant_default',
+    user_id             UUID NOT NULL,
+    session_id          VARCHAR(128) NOT NULL,
+    knowledge           TEXT NOT NULL,
+    knowledge_kind      VARCHAR(16) NOT NULL DEFAULT 'knowledge',
+    stage               VARCHAR(32) NOT NULL DEFAULT 'describe',
+    phase               VARCHAR(32),
+    current_submodel_id VARCHAR(64),
+    cursor              INT NOT NULL DEFAULT 0,
+    round_no            INT NOT NULL DEFAULT 1,
+    state               JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, user_id, session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learning_sessions_user
+    ON learning_sessions (tenant_id, user_id, updated_at DESC);
+
+-- ============================================================
 -- updated_at 自动刷新触发器
 -- ============================================================
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -140,5 +187,15 @@ CREATE TRIGGER trg_target_graphs_updated_at
 DROP TRIGGER IF EXISTS trg_chat_sessions_updated_at ON chat_sessions;
 CREATE TRIGGER trg_chat_sessions_updated_at
     BEFORE UPDATE ON chat_sessions
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS trg_learner_knowledge_updated_at ON learner_knowledge;
+CREATE TRIGGER trg_learner_knowledge_updated_at
+    BEFORE UPDATE ON learner_knowledge
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS trg_learning_sessions_updated_at ON learning_sessions;
+CREATE TRIGGER trg_learning_sessions_updated_at
+    BEFORE UPDATE ON learning_sessions
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.logger import get_logger
 from backend.core.orchestrator import run_pipeline
+from backend.db.learning_store import sync_knowledge_from_graph
 from backend.db.pipeline_store import save_pipeline_result
 from backend.dependencies import get_current_user, get_db
 
@@ -41,6 +42,20 @@ async def run_pipeline_endpoint(
         created_by=current_user.get("user_id"),
         tenant_id=current_user.get("tenant_id", "tenant_default"),
     )
+    # H3：全链路产物顺手写入学习者知识结构库（跨会话持久层，失败不阻断主流程）
+    try:
+        graph = result.get("target_graph") or result.get("graph")
+        if isinstance(graph, dict):
+            async with db.begin_nested():
+                await sync_knowledge_from_graph(
+                    db,
+                    user_id=str(current_user.get("user_id") or ""),
+                    tenant_id=current_user.get("tenant_id") or "tenant_default",
+                    knowledge=str(result.get("knowledge") or req.knowledge),
+                    graph=graph,
+                )
+    except Exception as e:  # noqa: BLE001 - 知识结构写入失败不影响全链路返回
+        logger.warning("pipeline.knowledge_sync_failed", error=str(e))
     logger.info(
         "pipeline.api_saved",
         run_id=ids["run_id"],

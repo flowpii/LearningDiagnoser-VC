@@ -860,9 +860,13 @@ python -m pytest -q                                   # 202 passed
 
 **成果**：`h2 + material_smith + examiner + rules` 共 26 passed；验证材料与 Examiner 打通。
 
+## 节点 H3 · 知识结构库（跨会话持久层 + mastery 写回 + 两层表述）
 
+**节点目标**：按第 34 章「AI 最大优势是能每时每刻记录和更新你的知识结构」，建立跨会话的 learner_knowledge 持久层：以「知识 → 子模型」记录 mastery、系统初稿/学习者表述两层、验证历史；评估学况不再只依赖当次对话画像。
 
+**实现思路**：新增表 learner_knowledge（tenant/user/knowledge/submodel 唯一，mastery_level + mastery_evidence + formulations{system_draft,learner} + source_graph + history）与 learning_sessions（断点续学）；_system_draft 从 Architect 子模型派生系统初稿三表述（只是脚手架），save_learner_formulation 单独写 ormulations.learner 且冲突更新时用 jsonb_set 保留学习者表述；
+ecord_verification_mastery 只为已判分（score 非空）的子模型写回 mastery，未验证不动（不把未验证当学会）；全链路 /pipeline/run 与统一对话 _stream_pipeline 落库后顺手同步知识结构（用 savepoint 包裹，失败不阻断主流程）。
 
+**具体动作**：新建 ackend/db/learning_store.py；ackend/db/migrations.py、scripts/init_db.sql 加两张表与索引/触发器；ackend/api/v1/learning.py 新增 GET /knowledge-structure、POST /knowledge-structure/sync、PUT /knowledge-structure/formulation，/verify 判分后写回 mastery；ackend/api/v1/pipeline.py、ackend/api/v1/unified_chat.py 接入同步；新增 	ests/test_h3_knowledge_structure.py 16 条（初稿生成/关联模型、逐子模型 upsert 保留学习者表述、非法用户忽略、未判分跳过、分数截断、表述分层保存、档案分组、API 读/同步/表述/422/verify 写回）。
 
-
-
+**成果**：pytest tests/test_h3_knowledge_structure.py tests/test_api.py -q 19 passed；全链路与统一对话产物自动进入学习者知识结构库。
