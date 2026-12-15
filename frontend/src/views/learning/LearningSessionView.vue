@@ -1,6 +1,9 @@
 <template>
   <div class="learning-page">
-    <h2>学习会话</h2>
+    <div class="page-head">
+      <h2>学习会话</h2>
+      <el-button size="small" @click="demoVisible = true">材料页示例：书表 34-2 偶数</el-button>
+    </div>
     <p class="desc">
       按《学习观》第 34 章五步循环，以<strong>模型（子模型）</strong>为单位推进：
       描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型 → 复诊。
@@ -409,6 +412,14 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 书表 34-2 偶数示例（与聊天流同一份材料，验证渲染一致） -->
+    <el-dialog v-model="demoVisible" title="书表 34-2 偶数示例（材料页视角）" width="640px">
+      <p class="muted">
+        与「统一对话 → 偶数示例（表 34-2）」同一份材料：统一经 jianggou.ts 解析后由 JianggouParagraph 渲染。
+      </p>
+      <JianggouList :items="materialsToJianggou(EVEN_SAMPLE_MATERIALS)" />
+    </el-dialog>
   </div>
 </template>
 
@@ -420,6 +431,7 @@ import JianggouList from '../../components/JianggouList.vue'
 import TargetGraphCanvas from '../../components/TargetGraphCanvas.vue'
 import { getSession, intake, listSessions, startSession, stepSession } from '../../api/learning'
 import { materialToJianggou, materialsBySubmodel, materialsToJianggou } from '../../utils/jianggou'
+import { EVEN_SAMPLE_MATERIALS } from '../../utils/jianggouSamples'
 import { actionText, failureTypeLabel, transitionLabel } from '../../utils/terms'
 
 const STAGES = [
@@ -459,6 +471,7 @@ const goalHint = ref('')
 const intakeLoading = ref(false)
 const profile = ref<any>(null)
 const answers = reactive<Record<string, string>>({})
+const demoVisible = ref(false)
 
 interface StreamFailure {
   submodel_id: string
@@ -829,6 +842,16 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page-head h2 {
+  margin: 0;
+}
 .desc {
   color: #606266;
   margin-bottom: 16px;

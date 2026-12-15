@@ -183,7 +183,7 @@ export function materialToJianggou(material: any, index = 0): JgParagraph {
     code: style.code,
     style,
     title,
-    customType: marker === 'c' ? typeLabel : '',
+    customType: marker === 'c' ? String(material?.custom_type || typeLabel) : '',
     content,
     index,
   }

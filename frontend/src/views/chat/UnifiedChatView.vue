@@ -4,6 +4,7 @@
       <el-input v-model="sessionId" placeholder="会话 ID" style="width: 260px" />
       <el-button @click="onLoadHistory">加载历史</el-button>
       <el-button @click="onNewSession">新会话</el-button>
+      <el-button @click="onEvenSample">偶数示例（表 34-2）</el-button>
       <span class="tip">
         SSE 事件：routing_decision → pipeline_plan → progress → result / guidance → done
       </span>
@@ -15,8 +16,11 @@
       </div>
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
         <div class="bubble">
-          <!-- 用户/助手纯文本（轻量 Markdown：先转义 HTML，再支持 **加粗** / `代码`） -->
-          <div v-if="m.content" class="text md" v-html="renderMarkdown(m.content)"></div>
+          <!-- 内容：含渐构段落（#d/#e/#t/#v/#c）时按渐构段落组件渲染，否则走轻量 Markdown -->
+          <template v-if="m.content">
+            <JianggouList v-if="hasJianggou(m.content)" :items="parseJianggou(m.content)" empty-text="" />
+            <div v-else class="text md" v-html="renderMarkdown(m.content)"></div>
+          </template>
 
           <!-- 路由决策卡片 -->
           <el-alert
@@ -103,6 +107,9 @@ import { nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getChatHistory, streamChat } from '../../api/chat'
 import type { SseEvent } from '../../api/sse'
+import JianggouList from '../../components/JianggouList.vue'
+import { parseJianggou } from '../../utils/jianggou'
+import { EVEN_SAMPLE_TEXT } from '../../utils/jianggouSamples'
 import { renderMarkdown } from '../../utils/markdown'
 
 interface ChatMsg {
@@ -146,6 +153,20 @@ async function scrollBottom() {
 function onNewSession() {
   sessionId.value = `s-${Date.now()}`
   messages.value = []
+}
+
+function hasJianggou(text?: string): boolean {
+  return parseJianggou(text || '').some((p) => Boolean(p.marker))
+}
+
+// 书表 34-2 偶数示例：同一份示例与材料页（EVEN_SAMPLE_MATERIALS）渲染一致
+function onEvenSample() {
+  messages.value.push({ role: 'user', content: '演示：书表 34-2 偶数示例材料（渐构段落）' })
+  messages.value.push({
+    role: 'assistant',
+    content: `按渐构段落呈现 **偶数示例**（书表 34-2，长例默认折叠）：\n\n${EVEN_SAMPLE_TEXT}`,
+  })
+  scrollBottom()
 }
 
 async function onLoadHistory() {
