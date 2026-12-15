@@ -128,6 +128,7 @@ class AgentFallbackHandler:
             "material_smith": cls._material_smith_fallback,
             "critic": cls._critic_fallback,
             "intent": cls._intent_fallback,
+            "intake": cls._intake_fallback,
         }
         handler = fallback_map.get(agent_type)
         if handler:
@@ -176,6 +177,16 @@ class AgentFallbackHandler:
         return {
             "fallback_used": True,
             "intent": "full_pipeline",
+        }
+
+    @classmethod
+    async def _intake_fallback(cls) -> dict:
+        """学情采集降级：抽取不可用，回落一般新手先验画像（由 run_intake 组装 profile）。"""
+        logger.info("fallback.intake_default_prior")
+        return {
+            "fallback_used": True,
+            "profile": None,
+            "status": "fallback",
         }
 
 

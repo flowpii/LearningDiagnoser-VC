@@ -624,6 +624,31 @@ python backend/mcp/rule_check_server.py     # 8002
 # 启用 Langfuse：.env.local 设 LANGFUSE_ENABLED=true + PUBLIC/SECRET KEY → 跑一轮 /chat/stream 后在 Langfuse 面板看 trace
 ```
 
+---
+
+# 阶段 F：Agent 名册补齐与前端联调（《学习观》第 34 章 + docs/Readme Agent 名册）
+
+#d 阶段总述
+
+**观点**：按 docs/Readme 的 Agent 名册把学诊八角色补齐——本轮新增 Intake 学情采集、Diagnostician 学况诊断、Coach 学习执行、Examiner 验证、Replanner 复诊五个 Agent（Architect / MaterialSmith / Critic 已在阶段 B 落地），再把课件 09 章的 Vue3+Vite 前端架构复用为学诊前端并做前后端联调。
+
+**理由**：《学习观》第 34 章的五步循环「描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型」此前只落了「描述知识（Architect）」与「制定材料（MaterialSmith + Critic）」；缺的是「评估学况」（第 34 章七项诊断，输入是学习者历史信息或一般新手先验）、「继承模型」（Coach 例规/规例编排五阶段）、「验证模型」（Examiner 未见情境题 + 泛化度分级）以及验证后的「复诊」（Replanner 依据失败类型决定改材料还是重拆靶图）。
+
+**例证**：拆节点 F1 Intake → F2 Diagnostician → F3 Coach → F4 Examiner → F5 Replanner（各含 agent 包 + /api/v1/learning/* 接口 + 测试），再 F6 前端骨架 → F7 前端学诊页面 → F8 前后端联调；每节点先对照第 34 章复核需求，写入本 Readme 后单独 commit。
+
+**落点**：以下按节点复述，收尾给 F 阶段台账与已知缺口。
+
+## 节点 F1 · Intake 学情采集 Agent
+
+**节点目标**：对照名册「Intake 学情采集：采集已学知识、自下/自上偏好、既有正负迁移、学习目标；对话 + 历史画像 → LearnerProfile；多轮对话」。第 34 章复核：「评估学况」要求依据学习者的知识结构（历史信息）推测状态，并规定「倘若连学习者的知识结构（历史信息）也没有，那就只能将一般人在学习该知识时的普遍状态作为先验信息来实施推测」——Intake 负责采集这份历史信息，兜底必须能回落一般新手先验。
+
+**实现思路**：LangGraph 两节点图 extract（结构化 LLM 抽 LearnerProfile 原始字段：goal / known / preferred_direction / positive_transfer / negative_transfer / notes）→ merge（纯函数合并：goal 抽取>既有>goal_hint；known 与 transfer 取「既有+抽取」并集保序去重；direction 非法枚举回退 bottom_up；记 source=conversation）。输入支持字符串或消息列表；空输入抛 InvalidInputError。外层 @with_retry(agent_type="intake") 三层兜底：LLM 连续失败 → AgentFallbackHandler._intake_fallback → run_intake 回落 default_profile(goal)（source=default_prior，保留既有画像事实）。
+
+**具体动作**：新建 backend/agents/intake/{__init__, state, prompts, nodes, graph}.py、backend/api/v1/learning.py（POST /api/v1/learning/intake，JWT，返回 {profile, status, fallback_used, learner_id}）；router.py 挂 /learning；llm_factory 路由表加 intake；retry.py 注册 _intake_fallback；tests/test_intake.py 8 条（图节点、正常抽取、既有画像合并、direction 非法回退、消息列表输入、空输入拒绝、LLM 失败三次重试后回落先验、API 200）。
+
+**成果**：pytest +8，累计 144 passed；Intake 单 Agent 与 /api/v1/learning/intake 接口可用。
+
+
 
 
 
