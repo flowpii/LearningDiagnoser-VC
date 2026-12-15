@@ -22,7 +22,7 @@
       </span>
     </div>
 
-    <!-- 展开态：完整内容（Markdown 行内渲染） -->
+    <!-- 展开态：完整内容（markdown-it + highlight.js 渲染） -->
     <div v-if="!isLong || expanded" class="jg-content md" v-html="contentHtml"></div>
 
     <!-- 折叠态：长例默认折叠，只显示首行预览，点击展开 -->
@@ -86,8 +86,14 @@ const previewHtml = computed(() => {
   margin-bottom: 10px;
 }
 .jg-paragraph.plain {
-  background: #fafafa;
-  border-left-style: dashed;
+  background: transparent;
+  border-left: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.jg-paragraph.plain:last-child {
+  margin-bottom: 0;
 }
 .jg-head {
   display: flex;
@@ -124,15 +130,24 @@ const previewHtml = computed(() => {
   color: #909399;
 }
 .jg-content {
-  white-space: pre-wrap;
   font-size: 13px;
   line-height: 1.7;
   color: #303133;
   word-break: break-word;
 }
-.jg-preview {
-  cursor: pointer;
-  opacity: 0.85;
+.jg-content :deep(p) {
+  margin: 0 0 6px;
+}
+.jg-content :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.jg-content :deep(ul),
+.jg-content :deep(ol) {
+  margin: 4px 0 6px;
+  padding-left: 20px;
+}
+.jg-content :deep(li) {
+  margin: 2px 0;
 }
 .jg-content :deep(strong) {
   font-weight: 700;
@@ -142,5 +157,27 @@ const previewHtml = computed(() => {
   padding: 1px 4px;
   border-radius: 3px;
   font-family: 'Consolas', 'Menlo', monospace;
+}
+.jg-content :deep(pre) {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f6f8fa;
+  overflow-x: auto;
+}
+.jg-content :deep(pre code) {
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.jg-content :deep(blockquote) {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 3px solid #dcdfe6;
+  color: #606266;
+}
+.jg-preview :deep(p) {
+  margin: 0;
 }
 </style>

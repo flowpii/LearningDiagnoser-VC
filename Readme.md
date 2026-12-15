@@ -921,7 +921,7 @@ cd frontend; npm run build
 1. ~~旧 `frontend/src/views/learning/LearningView.vue`、`frontend/src/views/pipeline/PipelineView.vue` 因编辑期 IDE 保存错误未删除（路由已切到新视图，不影响构建）；待 IDE 状态恢复后可删除。~~ ✅ **已闭环（第 1 步）**：两个旧视图已删除，路由收敛为 登录/我的诊断/统一对话/学习会话/知识档案（+ 调试视图受 `teacher|admin` 守卫）。
 2. 学习会话按步调用单阶段 Agent（LLM 实时耗时），未做后台任务队列与失败重试；Coach 逐段推进依赖 `advance` 调用，非推送式流。
 3. 知识结构 `source_graph` 只存最近一次靶图，无版本历史；学习者表述更新不会自动触发旧靶图失效或重新拆解。
-4. 知识/信息判别依赖 LLM 路由 label；规则层未做硬判；Markdown 仅支持行内加粗/斜体/代码。
+4. 知识/信息判别依赖 LLM 路由 label；规则层未做硬判；Markdown 由 markdown-it + highlight.js 渲染（聊天流/事件流统一经 JianggouParagraph）。
 5. ~~前端仍无 `vue-tsc` 模板类型门禁与 Playwright E2E；真实 DeepSeek 端到端需人工复核。~~ ✅ **已闭环（第 7 步）**：`npm run build` 已接入 `vue-tsc --noEmit`；Playwright 三条 E2E 全绿（`npm run test:e2e` 3 passed）；E2E 中 LLM 重接口用 route 拦截返回确定性响应，真实 DeepSeek 端到端仍保留 `scripts/verify_frontend.py` 与人工复核。
 
 ## 步骤 1–7 整改台账（前端收敛与工程收尾）
@@ -964,7 +964,7 @@ npm run test:e2e
 - **无模板类型门禁 / 无浏览器 E2E**（F 缺口 #2、H 缺口 #5）：第 7 步 `build` 接入 `vue-tsc --noEmit`，新增 `frontend/e2e/flows.spec.ts` 三条 Playwright E2E（3 passed）。
 - **断点续学与 failure_history 仅服务端**（第 5 步）：新增 `stores/learning.ts` 本地持久化并在 step 成功后增量回写、随 step 请求携带（后端 `SessionStepRequest.failure_history` 一并增量并入）。
 - **前端路由最终态**：`/login`、`/dashboard`（学诊工作台：恢复横幅 + 三卡）、`/chat`（AI 诊学助手：info 走记忆流程引导卡片，全链路结果卡可「开始学习」）、`/learning`（知识渐构：顶栏 + 左主区单操作卡 + 右栏三 Tab）、`/knowledge`（知识档案，继续学习恢复断点）、`/pipeline`（调试视图，仅 teacher/admin）。
-- **仍保持开放的边界**：E2E 不调真实 LLM（重接口由 `page.route` 拦截）；真实 DeepSeek 端到端仍需 `scripts/verify_frontend.py` 与人工复核；Element Plus 仍全量引入（仅 chunk 拆分）；Markdown 仅支持行内加粗/斜体/代码。
+- **仍保持开放的边界**：E2E 不调真实 LLM（重接口由 `page.route` 拦截）；真实 DeepSeek 端到端仍需 `scripts/verify_frontend.py` 与人工复核；Element Plus 仍全量引入（仅 chunk 拆分）；Markdown 已接入 markdown-it + highlight.js（聊天流/事件流统一走 JianggouParagraph）。
 
 # 阶段 I：前端 IA 重构与命名统一
 
@@ -1002,6 +1002,7 @@ npm run test:e2e
 - **知识渐构三区（60/40）**：一次只突出一个主任务。顶栏 `LearningTopBar`（子模型进度 `sm1→sm2…` + 五循环 `describe→evaluate→materials→inherit→verify→replan` + 当前子模型/Coach 阶段）；左主区 `StepActionCard` 只渲染当前步骤唯一操作卡（inherit 为当前 Coach 阶段之一；verify 出题作答；replan 失败类型原书词 + 改方动作；已完成 Coach 阶段折叠为卡内时间线）；右栏 `RightTabsPanel` 三 Tab 默认靶图画布，材料包按子模型分组 + 渐构段落色标，循环时间线含逐事件流，后两个 Tab `lazy` 不同时展开；无 session 仅显示引导主卡。
 - **AI 诊学助手 → 知识渐构**：`label=info` 引导卡片保持现状；全链路结果卡「开始学习」仅 `fully_valid=true && target_graph_id` 时高亮可点，点击 `POST /sessions/start { knowledge, target_graph_id }`（后端复用 `target_graphs` + 最新 `material_sets`）→ 写回本地 store → `/learning?session=...`。
 - **组件拆分**：`LearningSessionView.vue` 255 行；`components/learning/*` 与 `utils/learningEvents.ts` 均 ≤300 行（明细见节点 I3）。
+- **Markdown 渲染管线**：`utils/markdown.ts` 改用 markdown-it（`html:false`、`linkify`、`breaks`）+ highlight.js 常用语言高亮；聊天流与事件流统一经 `JianggouParagraph` 渲染（渐构段落 `parseJianggou`；普通内容 `plainParagraph`/`plainParagraphs`）。
 
 ### E2E 断言（`frontend/e2e/flows.spec.ts`，4 条）
 
@@ -1115,3 +1116,22 @@ npm run test:e2e
 **验收**：`npm run build`（含 `vue-tsc --noEmit`）通过；`npx playwright test` → **4 passed**；后端 `pytest -q` → **258 passed**；设计文档/Readme 与当前代码零漂移。
 
 **成果**：阶段 I 步 1–5 交付闭环；下一步进入第 6 步「markdown-it 替换行内 Markdown，聊天流与事件流统一走 JianggouParagraph 渲染管线」。
+
+## 节点 I6 · markdown-it 替换行内 Markdown，统一渲染管线（步 6）
+
+**节点目标**：按 EduAgent 09-01 技术栈用 markdown-it（+ highlight.js）替换轻量行内 Markdown；聊天流与事件流统一走 JianggouParagraph 渲染管线。
+
+**实现思路**：
+- `frontend/src/utils/markdown.ts` 改用 `markdown-it`（`html:false` 防注入、`linkify:true`、`breaks:true`）+ `highlight.js/lib/core`（注册 bash/css/javascript/json/python/sql/typescript/xml 常用语言），提供 `renderMarkdown`（块级）与 `renderMarkdownInline`；代码块输出 `<pre class="hljs"><code>`，高亮失败回退转义纯文本。
+- `JianggouParagraph.vue` 成为唯一 Markdown 渲染出口：内容经 `renderMarkdown` 输出；新增普通段落透明样式（`.jg-paragraph.plain`）与 p/列表/引用/行内代码/代码块（hljs）样式；支持长段落折叠预览。
+- 聊天流 `UnifiedChatView.vue`：删除 `v-if hasJianggou` 分支与裸 `v-html`，所有消息内容统一 `<JianggouList :items="parseJianggou(m.content)" />`（渐构段落带色标，普通段落透明渲染）；用户气泡做白字兼容。
+- 事件流 `SessionEventStream.vue`：事件 `lines` 经 `plainParagraphs` 逐行交由 `JianggouParagraph` 渲染（不再裸 `{{ line }}`）；失败标签与转场行保留结构化展示；`utils/jianggou.ts` 新增 `plainParagraph/plainParagraphs`。
+- 依赖：`frontend/package.json` + `package-lock.json` 新增 `markdown-it`（^15.1.0）与 `highlight.js`（^11.13.0）。
+
+**具体动作**：重写 `utils/markdown.ts`；修改 `components/JianggouParagraph.vue`、`views/chat/UnifiedChatView.vue`、`components/learning/SessionEventStream.vue`、`utils/jianggou.ts`、`frontend/e2e/flows.spec.ts`；同步 Readme 阶段 I 总览/节点与设计方案 6.3 渲染说明。
+
+**E2E 补强**：链路2 SSE token 返回 `**这是信息**`、行内 `` `记忆流程` `` 与 ```js 代码块，断言 `.bubble .jg-content strong` / `code` / `pre.hljs` / `.hljs-keyword`；链路1 断言事件流 `.stream-box .jg-paragraph.plain` 可见，证明聊天流/事件流共用 JianggouParagraph 管线。
+
+**验收**：`npm run build` 通过（主入口 `index` 5.96 kB / gzip 2.55 kB，`vendor` gzip 135.06 kB，`vendor-element-plus` gzip 256.46 kB）；`npm run test:e2e` → **4 passed**；后端 `pytest -q` → 258 passed。
+
+**成果**：markdown-it + highlight.js 落地，聊天流与事件流统一走 JianggouParagraph 渲染管线；阶段 I 步 1–6 完成。

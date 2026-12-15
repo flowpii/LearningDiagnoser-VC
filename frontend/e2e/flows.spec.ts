@@ -381,6 +381,8 @@ test('链路1：登录→工作台恢复→五步循环→复诊回环回到评�
   // 切到「循环时间线」Tab 查看逐事件事件流
   await page.getByRole('tab', { name: '循环时间线' }).click()
   await expect(page.getByText('循环时间线（再诊断看得见）')).toBeVisible()
+  // 事件流统一经 JianggouParagraph 渲染管线（plain 段落 + markdown-it）
+  await expect(page.locator('.stream-box .jg-paragraph.plain').first()).toBeVisible()
   await expect(page.getByText('当前步骤：描述知识')).toBeVisible()
   await expect(page.locator('.stream-item')).toHaveCount(1)
 
@@ -450,6 +452,10 @@ test('链路2：登录→AI 诊学助手 SSE→info 走记忆流程引导卡片'
       action_label: '',
       action_url: '',
     },
+    {
+      type: 'token',
+      content: '请记住：**这是信息**，走 `记忆流程` 即可。\n\n```js\nconst x = 1\n```',
+    },
     { type: 'done' },
   ]
   const sseBody = sseEvents.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')
@@ -488,6 +494,13 @@ test('链路2：登录→AI 诊学助手 SSE→info 走记忆流程引导卡片'
   await expect(card).toContainText('记忆的对象是信息，学习的对象是知识')
   await expect(card).toContainText('该内容是「信息」而非「知识」')
   await expect(card).toContainText('路由依据：背单词列表属于需要原样记住的事实性信息')
+  // markdown-it + highlight.js：聊天流经 JianggouParagraph 渲染行内 Markdown / 代码块
+  const bubbleContent = page.locator('.bubble .jg-content')
+  await expect(bubbleContent.locator('strong')).toHaveText('这是信息')
+  await expect(bubbleContent.locator('code').first()).toHaveText('记忆流程')
+  await expect(bubbleContent.locator('pre.hljs')).toBeVisible()
+  await expect(bubbleContent.locator('pre.hljs')).toContainText('const x = 1')
+  await expect(bubbleContent.locator('pre.hljs .hljs-keyword')).toBeVisible()
   // 不渲染靶图 / 全链路计划 / 结果卡片，也不出现普通路由 alert 或重复 guidance alert
   await expect(page.locator('.plan-step')).toHaveCount(0)
   await expect(page.getByText(/^学诊结果：/)).toHaveCount(0)

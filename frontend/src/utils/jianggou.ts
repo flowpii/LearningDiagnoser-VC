@@ -139,6 +139,15 @@ export function parseJianggou(text: string | null | undefined): JgParagraph[] {
   return out
 }
 
+// 无渐构标记的普通段落（聊天流 / 事件流统一走 JianggouParagraph 渲染管线时使用）
+export function plainParagraph(content: string, index = 0): JgParagraph {
+  return { marker: null, code: '', style: null, title: '', customType: '', content: String(content ?? ''), index }
+}
+
+export function plainParagraphs(lines: string[] | null | undefined): JgParagraph[] {
+  return (lines || []).map((line, i) => plainParagraph(String(line ?? ''), i))
+}
+
 export const MATERIAL_TYPE_LABELS: Record<string, string> = {
   upper: '上层材料',
   lower: '下层材料',

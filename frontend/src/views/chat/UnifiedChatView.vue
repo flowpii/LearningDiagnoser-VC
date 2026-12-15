@@ -21,10 +21,9 @@
       </div>
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
         <div class="bubble">
-          <!-- 内容：含渐构段落（#d/#e/#t/#v/#c）时按渐构段落组件渲染，否则走轻量 Markdown -->
+          <!-- 内容：聊天流统一走 JianggouParagraph 渲染管线（含渐构段落识别 + markdown-it 渲染） -->
           <template v-if="m.content">
-            <JianggouList v-if="hasJianggou(m.content)" :items="parseJianggou(m.content)" empty-text="" />
-            <div v-else class="text md" v-html="renderMarkdown(m.content)"></div>
+            <JianggouList :items="parseJianggou(m.content)" empty-text="" />
           </template>
 
           <!-- 路由决策卡片（info 走下方专用记忆流程引导卡片） -->
@@ -147,7 +146,6 @@ import JianggouList from '../../components/JianggouList.vue'
 import { useLearningStore } from '../../stores/learning'
 import { parseJianggou } from '../../utils/jianggou'
 import { EVEN_SAMPLE_TEXT } from '../../utils/jianggouSamples'
-import { renderMarkdown } from '../../utils/markdown'
 
 interface ChatMsg {
   role: 'user' | 'assistant'
@@ -232,10 +230,6 @@ async function scrollBottom() {
 function onNewSession() {
   sessionId.value = `s-${Date.now()}`
   messages.value = []
-}
-
-function hasJianggou(text?: string): boolean {
-  return parseJianggou(text || '').some((p) => Boolean(p.marker))
 }
 
 // 书表 34-2 偶数示例：同一份示例与材料页（EVEN_SAMPLE_MATERIALS）渲染一致
@@ -375,18 +369,16 @@ async function onSend() {
   background: #409eff;
   color: #fff;
 }
-.text {
-  white-space: pre-wrap;
-  line-height: 1.6;
+.bubble :deep(.jg-paragraph.plain) {
+  color: inherit;
 }
-.text :deep(strong) {
-  font-weight: 700;
+.msg.user .bubble :deep(.jg-content) {
+  color: #fff;
+  font-size: 14px;
 }
-.text :deep(code) {
-  background: rgba(0, 0, 0, 0.06);
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-family: 'Consolas', 'Menlo', monospace;
+.msg.user .bubble :deep(.jg-content code) {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 .block {
   margin-top: 8px;

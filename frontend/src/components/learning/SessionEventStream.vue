@@ -14,7 +14,11 @@
           <span class="muted">{{ ev.at }}</span>
         </div>
         <div class="stream-body">
-          <div v-for="(line, li) in ev.lines" :key="li" class="stream-line">{{ line }}</div>
+          <JianggouParagraph
+            v-for="(p, li) in plainParagraphs(ev.lines)"
+            :key="li"
+            :paragraph="p"
+          />
           <div v-if="ev.failures?.length" class="failure-list">
             <el-tag
               v-for="(f, fi) in ev.failures"
@@ -39,6 +43,8 @@
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import JianggouParagraph from '../JianggouParagraph.vue'
+import { plainParagraphs } from '../../utils/jianggou'
 import type { StreamItem } from '../../utils/learningEvents'
 
 const props = defineProps<{ events: StreamItem[] }>()
@@ -96,11 +102,13 @@ watch(
   gap: 8px;
   margin-bottom: 4px;
 }
-.stream-line {
+.stream-body :deep(.jg-paragraph.plain) {
+  margin-bottom: 2px;
+}
+.stream-body :deep(.jg-content) {
   font-size: 12px;
   line-height: 1.6;
   color: #303133;
-  white-space: pre-wrap;
 }
 .failure-list {
   margin-top: 4px;
