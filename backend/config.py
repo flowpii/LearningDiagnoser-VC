@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 10080
 
+    # ── 可观测性（Langfuse）──
+    langfuse_enabled: bool = False                     # 开关：默认关闭，未启用时观测层全部 Noop
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"  # 自托管改为 http://localhost:3000
+
     # ── 应用基础配置 ──
     app_env: str = "local"
     app_debug: bool = False

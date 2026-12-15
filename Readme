@@ -575,6 +575,56 @@ python -m uvicorn backend.main:app --port 8000  # /docs 可见 /api/v1/chat/hist
 
 **成果**：pytest +2，累计 131 passed；`/mcp/rules/mcp` → ['validate_target_graph', 'validate_materials']，`/mcp/graphs/mcp` → ['search_target_graphs']；TestClient 冒烟输出「lifespan + mcp mount smoke ok」。
 
+## 节点 E3 · 可观测性（Langfuse 适配层 + 统一入口接入）
+
+**节点目标**：按课件《Langfuse 监控与评估完整指南》的「手动 SDK + 回调」思路做学诊可观测层：每轮 /api/v1/chat/stream = 一条 trace（user_id / session_id / tags / 输入），子 span 记 routing / pipeline / build_graph 阶段，收尾 update 输出摘要、回写 fully_valid score；且配置驱动、默认关闭零开销。
+
+**实现思路**：新建 backend/core/observability.py 作为薄适配层——is_observability_enabled（langfuse_enabled 且双 key 非空）、get_langfuse_client（懒加载单例，未启用/初始化失败返回 None）、TurnTrace（with 上下文：enter 用 langfuse.propagate_attributes 带 user/session/tags/trace_name + start_as_current_observation(chain)；span(name) 返回子 observation 或 nullcontext；update/score 走 update_current_span / score_current_trace；exit 统一 flush）。所有 SDK 调用包 try/except：观测失败只告警不阻断业务（课件「测试环境不想产生真实数据」用 LANGFUSE_ENABLED=false 静默跳过）。Settings 加 4 个 langfuse_* 字段（默认 False / 空串）；.env.example 补占位。
+
+**具体动作**：
+- 新建 backend/core/observability.py；
+- backend/config.py 加 langfuse_enabled / langfuse_public_key / langfuse_secret_key / langfuse_host；
+- .env.example 加可观测性配置段；requirements.txt 锁 langfuse==5.3.0；
+- unified_chat.py：event_generator 用 turn_trace 包住整轮（前置拦截分支也记 update label=pre_filter）；routing / pipeline / build_graph 各包 trace.span；_stream_pipeline 把 fully_valid 写入 turn；收尾 trace.update(output=label+summary) + 有 fully_valid 时 trace.score("fully_valid", 1.0/0.0, comment=label=...)；
+- 新建 tests/test_observability.py 5 条（默认 Noop 且 trace_id None；注入 fake client 验证调用序列 chain→span、update、score、flush；观测异常（update/score/flush/enter 抛错）不阻断；e2e full_pipeline 接 trace 断言 created 参数/spans=[routing,pipeline]/score=("fully_valid",1.0)；e2e 前置拦截只 update 不 score 不建 span）。
+
+**成果**：pytest +5，累计 136 passed；默认配置下观测层零开销（不 import langfuse、不触网）；启用开关打开后按 fake client 验证的序列上报（真实 Langfuse 服务联调需用户提供 cloud/自托管 key，见缺口）。
+
+## E 阶段台账
+
+| 验收项 | 结果 |
+| :-- | :-- |
+| 测试基线 | pytest 136 passed（阶段 D 118 → E 阶段 +18：E1 11 + E2 2 + E3 5） |
+| MCP Server 1 | backend/mcp/graph_search_server.py：search_target_graphs（PG target_graphs ILIKE + tenant 隔离 + top_k≤20） |
+| MCP Server 2 | backend/mcp/rule_check_server.py：validate_target_graph（R0–R7）/ validate_materials（M1–M8）→ {valid, issue_count, issues} |
+| MCP Client | backend/mcp/client.py：call_mcp_tool / list_mcp_tools（JSON-RPC 2.0，Accept: application/json，trust_env=False，单 dict 解包） |
+| 主进程挂载 | main.py：模块级 streamable_http_app + lifespan 嵌套 session_manager.run + mount /mcp/graphs、/mcp/rules（端点 /mcp/graphs/mcp、/mcp/rules/mcp） |
+| 可观测层 | backend/core/observability.py：turn_trace / TurnTrace（Noop by default，Langfuse v5 propagate_attributes + start_as_current_observation + score_current_trace） |
+| 统一入口接入 | /chat/stream：每轮一条 chat-stream trace，span=routing/pipeline/build_graph，fully_valid score 1.0/0.0 |
+| Git 提交 | E1 6d52ddb、E2 5c386d8、E3 本次提交 |
+
+#d 阶段 E 已知缺口（不粉饰）
+
+1. **真实 Langfuse 联调未跑**：无 cloud/自托管 key，启用路径用 fake client 验证调用序列；开 LANGFUSE_ENABLED=true 后需真 key 人工查验 trace 面板。
+2. **观测只覆盖统一入口**：/api/v1/pipeline/run（直连接口）与三专家图内部 LLM 调用未挂 CallbackHandler 节点级追踪（仅 /chat/stream 一个 trace + 阶段 span）；如需 token 级细粒度可再挂 langfuse.langchain.CallbackHandler。
+3. **MCP 传输安全用默认 localhost 限制**：mcp 1.26 默认 DNS rebinding 防护只放行 localhost/127.0.0.1 Host；外部域名部署需配置 TransportSecuritySettings.allowed_hosts。
+4. **MCP 靶图检索是 ILIKE 关键词匹配**（Milvus 向量库未接），大库检索性能与召回质量未验证。
+
+#e 阶段 E 复跑命令
+
+```
+python -m pytest -q                                   # 136 passed
+# MCP 挂载端点（uvicorn 启动后）
+python -m uvicorn backend.main:app --port 8000
+#   POST http://localhost:8000/mcp/rules/mcp  {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+#   POST http://localhost:8000/mcp/graphs/mcp {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+# 独立运行两个 MCP Server
+python backend/mcp/graph_search_server.py   # 8001
+python backend/mcp/rule_check_server.py     # 8002
+# 启用 Langfuse：.env.local 设 LANGFUSE_ENABLED=true + PUBLIC/SECRET KEY → 跑一轮 /chat/stream 后在 Langfuse 面板看 trace
+```
+
+
 
 
 

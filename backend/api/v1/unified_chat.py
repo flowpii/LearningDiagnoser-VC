@@ -25,6 +25,7 @@ from backend.agents.chat_memory.graph import load_chat_history, record_chat_turn
 from backend.core.llm_factory import get_llm
 from backend.core.logger import get_logger
 from backend.core.memory import build_thread_id, msg_text
+from backend.core.observability import turn_trace
 from backend.core.orchestrator import iter_pipeline
 from backend.db.chat_store import get_chat_session, list_chat_messages, save_chat_turn
 from backend.db.pipeline_store import save_pipeline_result
@@ -395,11 +396,12 @@ async def _record_turn(
 async def _stream_pipeline(
     req: UnifiedChatRequest,
     current_user: dict,
-    turn: dict[str, str] | None = None,
+    turn: dict[str, Any] | None = None,
 ):
     """full_pipeline 分支：先推计划，再流式跑三段链路（progress → result），落库后结束。
 
-    turn 为外层传入的可变 dict，分支把本轮 assistant 摘要写入 turn["summary"] 供记历史用。
+    turn 为外层传入的可变 dict，分支把本轮 assistant 摘要写入 turn["summary"]、
+    质量信号写入 turn["fully_valid"]（供记历史与观测 score 用）。
     """
     yield _sse(
         {
@@ -425,6 +427,7 @@ async def _stream_pipeline(
         if result is None:
             if turn is not None:
                 turn["summary"] = "学诊链路异常结束，请稍后重试"
+                turn["fully_valid"] = False
             yield _sse({"type": "error", "message": "学诊链路异常结束，请稍后重试"})
             return
         async with AsyncSessionLocal() as s:
@@ -438,17 +441,19 @@ async def _stream_pipeline(
         result = {**result, **ids}
         if turn is not None:
             turn["summary"] = _pipeline_summary(result)
+            turn["fully_valid"] = bool(result.get("fully_valid"))
         yield _sse({"type": "result", "result": result})
     except Exception as e:  # noqa: BLE001 - SSE 流内异常转为 error 事件
         logger.error("unified_chat.pipeline_stream_error", error=str(e), exc_info=True)
         if turn is not None:
             turn["summary"] = "学诊链路执行异常，请稍后重试"
+            turn["fully_valid"] = False
         yield _sse({"type": "error", "message": "学诊链路执行异常，请稍后重试"})
 
 
 async def _stream_build_graph(
     req: UnifiedChatRequest,
-    turn: dict[str, str] | None = None,
+    turn: dict[str, Any] | None = None,
 ):
     """build_graph 分支：只跑 Architect（单 Agent 直达）。"""
     yield _sse(
@@ -492,95 +497,128 @@ async def unified_chat_stream(
     """
 
     async def event_generator():
-        # ── Step 0：规则前置拦截（五类社交/元场景，零 Token）──
-        pre_reply = _pre_filter(req.message)
-        if pre_reply is not None:
-            yield _sse({"type": "token", "content": pre_reply})
+        # 观测（E3）：每轮一条 trace；未启用 Langfuse 时是零开销 Noop
+        trace = turn_trace(
+            name="chat-stream",
+            user_id=str(current_user.get("user_id") or "") or None,
+            session_id=req.session_id,
+            tags=["chat", "stream"],
+            input={"message": req.message},
+        )
+        with trace:
+            # ── Step 0：规则前置拦截（五类社交/元场景，零 Token）──
+            pre_reply = _pre_filter(req.message)
+            if pre_reply is not None:
+                yield _sse({"type": "token", "content": pre_reply})
+                await _record_turn(
+                    current_user, req, label="pre_filter", assistant_message=pre_reply
+                )
+                trace.update(
+                    output={"label": "pre_filter", "summary": pre_reply[:500]},
+                    metadata={"label": "pre_filter"},
+                )
+                yield _sse({"type": "done"})
+                return
+
+            # ── Step 0.5：多轮记忆上下文（同 session 有历史才推 history 事件）──
+            history = await _load_history(req, current_user)
+            has_history = bool(history.get("messages") or history.get("summary"))
+            if has_history:
+                yield _sse(
+                    {
+                        "type": "history",
+                        "turn_count": int(history.get("turn_count") or 0),
+                        "summary": history.get("summary") or "",
+                        "recent": [
+                            {
+                                "role": "user"
+                                if isinstance(m, HumanMessage)
+                                else "assistant",
+                                "content": msg_text(m),
+                            }
+                            for m in (history.get("messages") or [])[-4:]
+                        ],
+                    }
+                )
+
+            # ── Step 1：LLM 意图路由（带多轮上下文）──
+            with trace.span("routing"):
+                decision = await _llm_route(
+                    req.message, history=history if has_history else None
+                )
+
+            # ── Step 2：推路由决策卡片 ──
+            yield _sse(
+                {
+                    "type": "routing_decision",
+                    "label": decision.label,
+                    "display": _LABEL_DISPLAY.get(decision.label, ""),
+                    "confidence": round(decision.confidence, 4),
+                    "reason": decision.reason,
+                    "execution_mode": decision.execution_mode,
+                }
+            )
+
+            # ── Step 3：按 label 分发（turn 收集本轮摘要与质量信号）──
+            turn: dict[str, Any] = {"summary": "", "fully_valid": None}
+            if decision.label == "full_pipeline":
+                with trace.span("pipeline"):
+                    async for event in _stream_pipeline(req, current_user, turn):
+                        yield event
+            elif decision.label == "build_graph":
+                with trace.span("build_graph"):
+                    async for event in _stream_build_graph(req, turn):
+                        yield event
+            elif decision.label in _GUIDANCE:
+                guidance = _GUIDANCE[decision.label]
+                turn["summary"] = guidance["message"]
+                yield _sse(
+                    {
+                        "type": "guidance",
+                        "message": guidance["message"],
+                        "action_label": guidance["action_label"],
+                        "action_url": guidance["action_url"],
+                    }
+                )
+            else:  # clarify
+                clarify_msg = (
+                    "您的问题我还不太确定应该用哪个功能来帮您，能否描述得更具体一些？"
+                    "例如：您想学哪个知识点？或者是否只想拆解靶图？"
+                )
+                turn["summary"] = clarify_msg
+                yield _sse(
+                    {
+                        "type": "guidance",
+                        "message": clarify_msg,
+                        "action_label": "",
+                        "action_url": "",
+                    }
+                )
+
+            # ── Step 4：记录本轮对话（DB 历史 + Checkpointer 记忆）──
             await _record_turn(
-                current_user, req, label="pre_filter", assistant_message=pre_reply
+                current_user,
+                req,
+                label=decision.label,
+                assistant_message=turn["summary"] or f"[{decision.label}] 已处理",
             )
+
+            # ── Step 5：观测收尾（trace 输出 + fully_valid 质量信号）──
+            trace.update(
+                output={
+                    "label": decision.label,
+                    "summary": (turn["summary"] or "")[:500],
+                },
+                metadata={"label": decision.label},
+            )
+            if turn.get("fully_valid") is not None:
+                trace.score(
+                    "fully_valid",
+                    1.0 if turn["fully_valid"] else 0.0,
+                    comment=f"label={decision.label}",
+                )
+
             yield _sse({"type": "done"})
-            return
-
-        # ── Step 0.5：多轮记忆上下文（同 session 有历史才推 history 事件）──
-        history = await _load_history(req, current_user)
-        has_history = bool(history.get("messages") or history.get("summary"))
-        if has_history:
-            yield _sse(
-                {
-                    "type": "history",
-                    "turn_count": int(history.get("turn_count") or 0),
-                    "summary": history.get("summary") or "",
-                    "recent": [
-                        {
-                            "role": "user"
-                            if isinstance(m, HumanMessage)
-                            else "assistant",
-                            "content": msg_text(m),
-                        }
-                        for m in (history.get("messages") or [])[-4:]
-                    ],
-                }
-            )
-
-        # ── Step 1：LLM 意图路由（带多轮上下文）──
-        decision = await _llm_route(req.message, history=history if has_history else None)
-
-        # ── Step 2：推路由决策卡片 ──
-        yield _sse(
-            {
-                "type": "routing_decision",
-                "label": decision.label,
-                "display": _LABEL_DISPLAY.get(decision.label, ""),
-                "confidence": round(decision.confidence, 4),
-                "reason": decision.reason,
-                "execution_mode": decision.execution_mode,
-            }
-        )
-
-        # ── Step 3：按 label 分发（turn 收集本轮 assistant 摘要）──
-        turn: dict[str, str] = {"summary": ""}
-        if decision.label == "full_pipeline":
-            async for event in _stream_pipeline(req, current_user, turn):
-                yield event
-        elif decision.label == "build_graph":
-            async for event in _stream_build_graph(req, turn):
-                yield event
-        elif decision.label in _GUIDANCE:
-            guidance = _GUIDANCE[decision.label]
-            turn["summary"] = guidance["message"]
-            yield _sse(
-                {
-                    "type": "guidance",
-                    "message": guidance["message"],
-                    "action_label": guidance["action_label"],
-                    "action_url": guidance["action_url"],
-                }
-            )
-        else:  # clarify
-            clarify_msg = (
-                "您的问题我还不太确定应该用哪个功能来帮您，能否描述得更具体一些？"
-                "例如：您想学哪个知识点？或者是否只想拆解靶图？"
-            )
-            turn["summary"] = clarify_msg
-            yield _sse(
-                {
-                    "type": "guidance",
-                    "message": clarify_msg,
-                    "action_label": "",
-                    "action_url": "",
-                }
-            )
-
-        # ── Step 4：记录本轮对话（DB 历史 + Checkpointer 记忆）──
-        await _record_turn(
-            current_user,
-            req,
-            label=decision.label,
-            assistant_message=turn["summary"] or f"[{decision.label}] 已处理",
-        )
-
-        yield _sse({"type": "done"})
 
     return EventSourceResponse(event_generator())
 
