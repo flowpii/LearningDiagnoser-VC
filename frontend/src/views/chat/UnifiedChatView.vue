@@ -380,6 +380,13 @@ async function onSend() {
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
+.msg.user .bubble :deep(pre) {
+  background: rgba(0, 0, 0, 0.22);
+}
+.msg.user .bubble :deep(pre code),
+.msg.user .bubble :deep(pre code span) {
+  color: #fff;
+}
 .block {
   margin-top: 8px;
 }

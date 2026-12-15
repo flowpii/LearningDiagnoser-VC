@@ -168,8 +168,36 @@ const previewHtml = computed(() => {
 .jg-content :deep(pre code) {
   background: transparent;
   padding: 0;
+  color: #24292f;
   font-size: 12px;
   line-height: 1.6;
+}
+.jg-content :deep(.hljs-keyword),
+.jg-content :deep(.hljs-selector-tag),
+.jg-content :deep(.hljs-literal) {
+  color: #cf222e;
+}
+.jg-content :deep(.hljs-string),
+.jg-content :deep(.hljs-attr),
+.jg-content :deep(.hljs-regexp) {
+  color: #0a3069;
+}
+.jg-content :deep(.hljs-number) {
+  color: #0550ae;
+}
+.jg-content :deep(.hljs-comment),
+.jg-content :deep(.hljs-quote) {
+  color: #6e7781;
+  font-style: italic;
+}
+.jg-content :deep(.hljs-title),
+.jg-content :deep(.hljs-title.function_),
+.jg-content :deep(.hljs-title.class_) {
+  color: #8250df;
+}
+.jg-content :deep(.hljs-built_in),
+.jg-content :deep(.hljs-type) {
+  color: #953800;
 }
 .jg-content :deep(blockquote) {
   margin: 6px 0;

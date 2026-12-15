@@ -1134,4 +1134,6 @@ npm run test:e2e
 
 **验收**：`npm run build` 通过（主入口 `index` 5.96 kB / gzip 2.55 kB，`vendor` gzip 135.06 kB，`vendor-element-plus` gzip 256.46 kB）；`npm run test:e2e` → **4 passed**；后端 `pytest -q` → 258 passed。
 
+**浏览器实测**：真实后端 + 浏览器（登录 learner）在 AI 诊学助手发送含 `**加粗内容**`、`` `行内代码` `` 与 ```python 代码块``` 的消息（路由判为信息，走「这是信息，走记忆流程」引导卡片）：用户气泡正确渲染 `strong` / 行内 `code` / `pre code`，不出现原始 Markdown 标记；「偶数示例（表 34-2）」的渐构段落与普通段落粗体正常；进入知识渐构→右栏「循环时间线」查看会话事件流，恢复事件与复诊回环各 `lines` 均由 `JianggouParagraph` 渲染正常，控制台无错误。实测发现用户蓝底气泡代码块白字对比度偏低，已补充用户气泡代码块底色与文字色覆盖，并补齐 highlight.js 常用 token 配色（`.hljs-keyword/string/number/comment/title/built_in` 等）。
+
 **成果**：markdown-it + highlight.js 落地，聊天流与事件流统一走 JianggouParagraph 渲染管线；阶段 I 步 1–6 完成。
