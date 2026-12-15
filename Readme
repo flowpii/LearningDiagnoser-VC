@@ -660,6 +660,16 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：pytest +8，累计 152 passed；Diagnostician 单 Agent 与 /api/v1/learning/diagnose 接口可用。
 
+## 节点 F3 · Coach 学习执行 Agent
+
+**节点目标**：对照名册「Coach 学习执行：例规编排或规例编排推进：定向 → 示范 → 练习 → 变式 → 反馈；材料集 → 阶段化会话；状态机 + SSE」。第 34 章复核：「继承模型」指正确使用学习材料在脑中重建知识，围绕可泛化模型；组织材料必须按模型分开（避免 A 的例子和 B 的例子混在一起）；下上维度决定例规编排（先例子后规则）或规例编排（先规则后例子）。
+
+**实现思路**：纯状态机（不耗 LLM），LangGraph 四节点循环图 organize（deps 拓扑排序 Kahn + 同层保声明序 + 有环兜底；材料按 submodel_id 分组，未知子模型材料丢弃）→ schedule（每个子模型展开五阶段 orient/demonstrate/practice/variant/feedback；示范阶段 bottom_up 先例后规、top_down 先规后例；练习引用 verify；变式优先 contrast 否则 lower；反馈回看 upper）→ step（按 cursor 取当前阶段，越界置 finished）→ advance（cursor+1，条件边 route_after_step 回到 step 或结束）。另提供 CoachSession（基于 plan 的游标分步器：current/advance/finished/progress/to_dict/from_dict）供 SSE 逐步推演。
+
+**具体动作**：新建 backend/agents/coach/{__init__, state, prompts, nodes, graph, session}.py；learning.py 加 POST /learning/coach/session（返回 plan + session + current_stage）与 POST /learning/coach/session/stream（SSE：session → stage×N → done）；tests/test_coach.py 9 条（图节点、拓扑序+五阶段+孤儿材料忽略、bottom_up 示范顺序+练习/变式/反馈材料映射、top_down 示范顺序、direction 取 diagnosis、CoachSession 步进与序列化、非法输入、JSON 接口、SSE 接口 15 stage + done）。
+
+**成果**：pytest +9，累计 161 passed；Coach 单 Agent 与两个接口（JSON/SSE）可用。
+
 
 
 

@@ -5,9 +5,14 @@
 
 from typing import Any
 
+import json
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sse_starlette.sse import EventSourceResponse
 
+from backend.agents.coach.graph import run_coach
+from backend.agents.coach.session import CoachSession
 from backend.agents.diagnostician.graph import run_diagnostician
 from backend.agents.intake.graph import run_intake
 from backend.core.logger import get_logger
@@ -74,3 +79,77 @@ async def diagnose_endpoint(
         user_id=current_user.get("user_id"),
     )
     return {**result, "learner_id": current_user.get("user_id")}
+
+
+# ── F3 Coach 学习执行 ───────────────────────────────────────
+class CoachRequest(BaseModel):
+    graph: dict[str, Any] = Field(..., description="渐构靶图 TargetGraph")
+    materials: list[dict[str, Any]] = Field(
+        default_factory=list, description="学习材料集（按 submodel_id 分组编排）"
+    )
+    direction: str | None = Field(
+        None, description="bottom_up（例规）/ top_down（规例）；不传则取 diagnosis 建议或 bottom_up"
+    )
+    diagnosis: dict[str, Any] | None = Field(
+        None, description="Diagnosis（未显式指定方向时取其 recommended_direction）"
+    )
+
+
+def _sse_payload(data: dict[str, Any]) -> dict[str, str]:
+    return {"data": json.dumps(data, ensure_ascii=False)}
+
+
+@router.post("/coach/session")
+async def coach_session_endpoint(
+    req: CoachRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """F3 Coach：材料集 → 五阶段阶段化会话计划（定向→示范→练习→变式→反馈）。"""
+    plan = await run_coach(
+        req.graph, req.materials, direction=req.direction, diagnosis=req.diagnosis
+    )
+    session = CoachSession(plan)
+    logger.info(
+        "learning.coach_session",
+        direction=plan["direction"],
+        total_steps=plan["total_steps"],
+        user_id=current_user.get("user_id"),
+    )
+    return {
+        **plan,
+        "session": session.to_dict(),
+        "current_stage": session.current(),
+    }
+
+
+@router.post("/coach/session/stream")
+async def coach_session_stream(
+    req: CoachRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """F3 Coach SSE：先推会话头（session），再逐阶段推 stage 事件，最后 done。"""
+    plan = await run_coach(
+        req.graph, req.materials, direction=req.direction, diagnosis=req.diagnosis
+    )
+    session = CoachSession(plan)
+
+    async def event_generator():
+        yield _sse_payload(
+            {
+                "type": "session",
+                "direction": plan["direction"],
+                "submodels_order": plan["submodels_order"],
+                "total_steps": plan["total_steps"],
+            }
+        )
+        index = 0
+        while True:
+            stage = session.current()
+            if stage is None:
+                break
+            yield _sse_payload({"type": "stage", "index": index, "stage": stage})
+            index += 1
+            session.advance()
+        yield _sse_payload({"type": "done", "total_steps": plan["total_steps"]})
+
+    return EventSourceResponse(event_generator())
