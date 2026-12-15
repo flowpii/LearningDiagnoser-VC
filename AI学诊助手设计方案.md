@@ -141,14 +141,14 @@
 backend/
   main.py  config.py  dependencies.py
   api/router.py  api/v1/{auth,unified_chat,pipeline,learning}.py
-  core/{knowledge,llm_factory,retry,orchestrator,memory,observability,security,logger,exceptions}.py
+  core/{knowledge,llm_factory,retry,orchestrator,memory,observability,learning_loop,security,logger,exceptions}.py
   agents/{architect,material_smith,critic,intake,diagnostician,coach,examiner,replanner,chat_memory}/
   rules/{issue,material,target_graph_rules,material_rules}.py
-  db/{migrations,pipeline_store,chat_store,seed}.py
+  db/{migrations,pipeline_store,chat_store,learning_store,seed}.py
   mcp/{graph_search_server,rule_check_server,client}.py
 frontend/  # 见第 6.2 节
 scripts/{init_db.sql,seed_data.py,verify_frontend.py}
-tests/    # 29 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/前端联调
+tests/    # 34 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/阶段 H 整改/前端联调
 ```
 
 ---
@@ -167,7 +167,7 @@ tests/    # 29 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/前
 | **Coach 学习执行** | 继承模型 | 按模型编排五阶段会话：定向 → 示范 → 练习 → 变式 → 反馈 | 材料集（+方向/诊断）→ 阶段化会话 | 纯状态机 organize → schedule → step/advance + `CoachSession` | 不调用 LLM；方向缺省取诊断建议或 `bottom_up` |
 | **Examiner 验证** | 验证模型 | 未见情境题、区分记忆与学习（重现已见 vs 泛化未见）、规则判分 + LLM 评分、泛化度分级 | 靶图 +（材料/答案）→ `VerificationReport` | generate → grade → summarize | 出题失败返回未验证 `pending` 报告（不把未验证当学会） |
 | **Replanner 复诊** | 验证后回到评估学况 | 失败类型归类（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重）→ 改材料或重拆靶图 | 验证报告 +（诊断/失败历史）→ `ReplanAction` | classify → decide | LLM 失败按规则归类（默认记言待学）后走同一 decide |
-| 意图路由（支撑） | 统一入口 | 判断用户需求走 full_pipeline / build_graph / materials / review / clarify；社交/元场景前置拦截零 Token | 用户消息 + 会话历史 → 路由决策 | 规则前置拦截 + 结构化 LLM | 异常一律降级 `full_pipeline` |
+| 意图路由（支撑） | 统一入口 | 先判断知识/信息，再判断用户需求走 full_pipeline / build_graph / materials / review / info / clarify；社交/元场景前置拦截零 Token | 用户消息 + 会话历史 → 路由决策 | 规则前置拦截 + 结构化 LLM | 异常一律降级 `full_pipeline` |
 | 对话记忆（支撑） | 多轮上下文 | 会话摘要、轮次、最近意图；Checkpointer + 数据库消息 | 每轮对话 → 摘要/历史 | `chat_memory` 图 + `chat_store` | 记忆失败不阻断 SSE 流 |
 
 > 注：Agent 名册中的失败类型「记言待学」在代码枚举键为 `rote_memory`，展示文案统一采用《学习观》原词「记言待学」。
@@ -232,9 +232,9 @@ tests/    # 29 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/前
 | `factor` | 因素材料 | 交代输入变量、输出变量、中介变量 | `variables` 必须落在子模型 `mediators` 内 |
 | `relation` | 关系材料 | 交代输出如何随输入改变 | `relation_type` 与靶图子模型一致；内容须写方向/类型关键词 |
 | `property` | 性质材料 | 交代特定类别具有的性质（本质为联结材料） | 随联结子模型槽位生成 |
-| `verify` | 验证材料 | 检验泛化未见情况能力的题；必须是学习材料之外的未见情况 | 不得与已有解释类材料高度重复（M8）；在其它材料生成后再生成 |
+| `verify` | 验证材料 | 检验泛化未见情况能力的题；必须是学习材料之外的未见情况 | 不得与已有解释类材料高度重复（M8）；在制定材料阶段就设计好（带 `expected_answer / reasoning / kind`），Examiner 优先承接 |
 
-`Material` 字段：`material_id / submodel_id / type / title / content / align / causal / variables / relation_type / source(generated|template) / warnings`；元数据（id、所属子模型、类型）由代码强制写入，模型只负责内容。
+`Material` 字段：`material_id / submodel_id / type / title / content / align / causal / variables / relation_type / expected_answer / reasoning / kind / source(generated|template) / warnings`；元数据（id、所属子模型、类型）由代码强制写入，模型只负责内容。
 
 ### 4.3 规则闸（零 Token 纯函数）
 
@@ -417,7 +417,7 @@ fully_valid = 靶图 status == "ok"
   4. 其余 → `rematerialize`（`next_step=material_smith`），附 `material_hints`。
 - 兜底：LLM 失败走 `rule_classify`（默认记言待学）后走同一 `decide`。
 - **接口**：`POST /api/v1/learning/replan`。
-- **回环编排现状**：系统当前提供五个 Agent 的独立接口与 `/learning/coach/session/stream` 等组合；`/learning/replan` 返回 `action/strategy/next_step/material_hints`，回环到「评估学况 → 制定材料」的自动编排尚未串联为单一后台循环（见第 10 节已知边界）。
+- **回环编排（阶段 H4）**：服务端新增五步循环状态机 `backend/core/learning_loop.py` 与学习会话接口 `POST /api/v1/learning/sessions/start`、`GET /sessions`、`GET /sessions/{id}`、`POST /sessions/{id}/step`：五步循环以模型（子模型）为单位、第二次起从「评估学况」开始；`replan` 后 `rematerialize` 回到 `evaluate`（诊断步，不回第一屏），`rebuild_graph` 才回到 `describe`；每轮 `验证报告 → 失败类型（原词） → 改方` 追加进 `timeline`，`dominant_failure` 追加进 `failure_history`（不再依赖调用方累积）；会话落库支持断点续学（子模型 + Coach 阶段游标 + 轮次）。
 
 ---
 
@@ -427,11 +427,12 @@ fully_valid = 靶图 status == "ok"
 
 1. **前置拦截（零 Token）**：五类社交/元场景整句精确匹配返回模板——问候、感谢、道别、身份询问、功能询问；命中直接推 `token` + `done`（并记录对话历史）。
 2. **多轮记忆**：同 session 有历史时先推 `history` 事件（`turn_count/summary/recent`）；数据库 `chat_sessions/chat_messages` 落库 + Checkpointer 会话记忆图双写；`_record_turn` 失败不阻断 SSE 流。
-3. **LLM 意图路由**：带历史摘要与最近 4 条对话，输出 `full_pipeline / build_graph / materials / review / clarify`；异常或非法 label 降级 `full_pipeline`。
+3. **LLM 意图路由**：带历史摘要与最近 4 条对话，先判断内容属于「知识」还是「信息」（《学习观》：学习针对知识、记忆针对信息），再输出 `full_pipeline / build_graph / materials / review / info / clarify`；异常或非法 label 降级 `full_pipeline`。
 4. **分发**：
-   - `full_pipeline`：`pipeline_plan`（三步计划）→ `progress`（architect/material_smith/critic）→ `result`（含 `fully_valid/run_id` 等，落库）→ `done`；知识点先经 `extract_knowledge` 清洗。
+   - `full_pipeline`：`pipeline_plan`（三步计划）→ `progress`（architect/material_smith/critic）→ `result`（含 `fully_valid/run_id` 等，落库并顺手同步进知识结构库）→ `done`；知识点先经 `extract_knowledge` 清洗。
    - `build_graph`：`progress(architect)` → `result`（只跑 Architect，同样清洗知识点）。
    - `materials / review`：`guidance`（引导到 `/api/v1/pipeline/run`）。
+   - `info`：`guidance`——该内容是「信息」而非「知识」，信息适合走记忆流程（记住即可），不适用渐构靶图与泛化验证。
    - `clarify`：`guidance` 追问。
 
 SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`、`guidance`、`token`、`history`、`error`、`done`；Coach 流为 `session`、`stage`、`done`。
@@ -445,14 +446,22 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | 认证 | `GET /api/v1/auth/me` | 是 | 当前用户与租户信息 |
 | 统一入口 | `POST /api/v1/chat/stream` | 是 | 统一 AI 助手 SSE 流式对话 |
 | 统一入口 | `GET /api/v1/chat/history/{session_id}` | 是 | 会话摘要/轮数/消息列表 |
-| 全链路 | `POST /api/v1/pipeline/run` | 是 | 一次跑 Architect→MaterialSmith→Critic 并落库 |
+| 全链路 | `POST /api/v1/pipeline/run` | 是 | 一次跑 Architect→MaterialSmith→Critic 并落库（同步知识结构） |
+| 全链路 | `POST /api/v1/pipeline/stream` | 是 | 同链路 SSE（progress → result → done，可取消；教师/调试视图） |
 | 全链路 | `GET /api/v1/pipeline/runs?limit=20` | 是 | 当前租户运行历史（最新在前） |
 | 学情采集 | `POST /api/v1/learning/intake` | 是 | 对话 → LearnerProfile |
 | 学况诊断 | `POST /api/v1/learning/diagnose` | 是 | 靶图(+画像/验证) → 七项 Diagnosis |
 | 学习执行 | `POST /api/v1/learning/coach/session` | 是 | 材料集 → 五阶段会话计划（JSON） |
 | 学习执行 | `POST /api/v1/learning/coach/session/stream` | 是 | 五阶段会话 SSE |
-| 验证模型 | `POST /api/v1/learning/verify` | 是 | 出题 + 判分 + 泛化度分级 |
+| 验证模型 | `POST /api/v1/learning/verify` | 是 | 出题（优先承接制定材料阶段的 verify 材料）+ 判分 + 泛化度分级 + 写回 mastery |
 | 复诊 | `POST /api/v1/learning/replan` | 是 | 失败归类 + 条件回环决策 |
+| 知识结构库 | `GET /api/v1/learning/knowledge-structure` | 是 | 跨会话知识结构档案（知识 → 子模型 mastery/两层表述/历史） |
+| 知识结构库 | `POST /api/v1/learning/knowledge-structure/sync` | 是 | 靶图子模型写入知识结构库；带 verification 时写回 mastery |
+| 知识结构库 | `PUT /api/v1/learning/knowledge-structure/formulation` | 是 | 保存学习者自己总结的三表述（与系统初稿分层） |
+| 学习会话 | `POST /api/v1/learning/sessions/start` | 是 | 开始或恢复学习会话（有靶图从评估学况开始；无靶图从描述知识开始） |
+| 学习会话 | `GET /api/v1/learning/sessions?limit=20` | 是 | 我的学习会话列表（断点续学） |
+| 学习会话 | `GET /api/v1/learning/sessions/{session_id}` | 是 | 恢复会话（子模型 + Coach 阶段游标 + 轮次） |
+| 学习会话 | `POST /api/v1/learning/sessions/{session_id}/step` | 是 | 服务端编排五步循环：执行当前阶段一步并落库 |
 | 健康检查 | `GET /health` | 否 | 服务状态 |
 | MCP | `/mcp/graphs/mcp`、`/mcp/rules/mcp` | — | Streamable HTTP MCP Server |
 
@@ -463,16 +472,19 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | 路由 | 视图 | 功能 |
 | :-- | :-- | :-- |
 | `/login` | `LoginView.vue` | learner/teacher/admin 登录（表单+回车提交，错误展示 `detail`） |
-| `/dashboard` | `DashboardView.vue` | 三入口卡片：AI 学诊助手 / 全链路 / 学习会话 |
-| `/chat` | `views/chat/UnifiedChatView.vue` | 统一入口 SSE：渲染路由决策卡片、三步计划、进度、结果摘要（fully_valid/材料数/critic）、引导、token；会话历史加载与新会话 |
-| `/pipeline` | `views/pipeline/PipelineView.vue` | 输入待学知识跑全链路、结果详情（靶图/材料/Critic）与历史运行表 |
-| `/learning` | `views/learning/LearningView.vue` | ①靶图/材料 → ②Intake → ③七项诊断 → ④Coach 五阶段（SSE 收齐后游标浏览）→ ⑤Examiner 出题/作答/判分 → ⑥Replanner 复诊 |
+| `/dashboard` | `DashboardView.vue` | 「我的诊断」单一主线：当前会话断点续学 + 下一步动作 + 知识结构/靶图入口（调试入口收进侧栏「教师 / 调试」） |
+| `/graph` | `views/graph/TargetGraphWorkbench.vue` | 靶图工作台：图形 / 渐构段落双视图；系统初稿与学习者三表述编辑分层；mastery 标记；当前循环阶段标注与复诊建议 |
+| `/learning` | `views/learning/LearningSessionView.vue` | 按子模型推进的五步循环会话：阶段条、当前步操作、Coach 逐段推进、验证报告、材料按子模型分组（渐构段落色标）、循环时间线、断点续学会话列表 |
+| `/knowledge` | `views/knowledge/KnowledgeStructureView.vue` | 知识结构档案：知识 → 子模型 mastery、系统初稿/学习者表述、验证历史时间线 |
+| `/chat` | `views/chat/UnifiedChatView.vue` | 教师端统一入口 SSE（多 Agent 路由分流）：渲染路由决策卡片、三步计划、进度、结果摘要、引导、token；轻量 Markdown 渲染 |
+| `/pipeline` | `views/pipeline/PipelineDebugView.vue` | 教师 / 调试视图：全链路 SSE 进度流、取消运行、结果详情（靶图/渐构段落材料预览/Critic）与历史运行表 |
 
 前端工程要点：
 - **代理**：`vite.config.ts` dev 端口 3000，`/api` 代理到 `http://localhost:8000`；Axios 实例 `baseURL=/api/v1`，请求拦截器从 `localStorage.ld_token` 注入 `Authorization: Bearer`，401 清 token 并跳 `/login`；路由守卫未登录跳 `/login?redirect=...`。
-- **SSE 直连**：`api/sse.ts` 用 `fetch + ReadableStream` 逐行解析 `data:{...}`，直连 `VITE_API_BASE_URL`（默认 `http://localhost:8000`），绕过代理缓冲；带 Bearer token 与 `Accept: text/event-stream`。
-- **状态**：Pinia `useAuthStore` 管理 token/userId/role；页面为组合式 API。
-- **联调**：`scripts/verify_frontend.py` 7 项检查（前端页面、代理登录、`/auth/me`、`/pipeline/runs`、`/learning/coach/session`、SSE `/chat/stream`「你好」、SSE Coach 流）全部 PASS；浏览器实测登录与四个页面正常。
+- **SSE 直连**：`api/sse.ts` 用 `fetch + ReadableStream` 逐行解析 `data:{...}`，直连 `VITE_API_BASE_URL`（默认 `http://localhost:8000`），绕过代理缓冲；带 Bearer token 与 `Accept: text/event-stream`；支持 `AbortController` 取消。
+- **渐构段落一等公民**：`utils/jianggou.ts` 实现第 34 章渐构段落解析器（`#d` 蓝上层规述 / `#e` 红下层例述 / `#t` 黄迁移 / `#v` 紫验证 / `#c` 灰自定义）+ 材料类型映射 + 靶图转段落；`components/JianggouParagraph.vue`、`JianggouList.vue` 以颜色与符号呈现；`utils/markdown.ts` 提供转义后的轻量行内 Markdown（加粗/斜体/行内代码）。
+- **状态**：Pinia `useAuthStore` 管理 token/userId/role；`localStorage.ld_active_session` 记录断点会话；页面为组合式 API。
+- **联调**：`scripts/verify_frontend.py` 7 项检查（前端页面、代理登录、`/auth/me`、`/pipeline/runs`、`/learning/coach/session`、SSE `/chat/stream`「你好」、SSE Coach 流）全部 PASS；浏览器实测登录与各页面正常。
 
 ---
 
@@ -488,9 +500,11 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | `pipeline_runs` | 全链路运行记录 | `knowledge/target_graph_id/material_set_id/status(running|succeeded|failed|degraded)/fully_valid/duration_ms/error` |
 | `chat_sessions` | 对话会话摘要 | `thread_id(user_{uid}_session_{sid}) 唯一/summary/turn_count/last_label` |
 | `chat_messages` | 对话消息 | `thread_id/role(user|assistant)/content/label/metadata` |
+| `learner_knowledge` | 知识结构库（跨会话） | `tenant_id/user_id/knowledge/submodel_id 唯一/knowledge_kind/mastery_level/mastery_evidence/formulations{system_draft,learner}/source_graph/history` |
+| `learning_sessions` | 学习会话（断点续学） | `tenant_id/user_id/session_id 唯一/knowledge/knowledge_kind/stage/phase/current_submodel_id/cursor/round_no/state(JSONB)` |
 
 - 三大约定：UUID 主键、`tenant_id` 多租户隔离、`created_at/updated_at` 时间戳（触发器自动刷新）。
-- `run_migrations()` 启动时幂等补丁 8 条（只增不删）；全新建库由 `scripts/init_db.sql` 在 docker 首次启动执行；`seed_data.py` 幂等灌入测试账号 learner/teacher/admin。
+- `run_migrations()` 启动时幂等补丁 12 条（只增不删，含 H3 两张新表）；全新建库由 `scripts/init_db.sql` 在 docker 首次启动执行；`seed_data.py` 幂等灌入测试账号 learner/teacher/admin。
 
 ### 7.2 docker-compose 与端口
 
@@ -524,16 +538,18 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 
 ## 8. 质量保障与验证
 
-- **自动化测试**：`pytest -q` → **202 passed**（阶段 F 基线 180 + 阶段 G 修复测试 22）。
+- **自动化测试**：`pytest -q` → **256 passed**（阶段 F 基线 180 + 阶段 G 22 + 阶段 H 54）。
   - 规则层：`test_rules.py`（R0–R7 与材料规则样例，含 M2b/数量下限）。
   - Agent 层：`test_architect.py`（14）、`test_material_smith.py`、`test_critic.py`、`test_intake.py`（8）、`test_diagnostician.py`（8）、`test_coach.py`（9）、`test_examiner.py`（9）、`test_replanner.py`（10），全部以注入 Fake LLM 离线运行。
   - 核心与基础：`test_knowledge.py`（15）、`test_orchestrator.py`、`test_retry.py`、`test_llm_factory.py`、`test_memory.py`、`test_observability.py`、`test_config.py`、`test_logger.py`、`test_exceptions.py`、`test_db.py`、`test_chat_memory.py`、`test_chat_store.py`。
   - 接口与集成：`test_api.py`、`test_auth.py`、`test_integration_chat.py`、`test_unified_chat_history.py`、`test_unified_chat_route.py`、`test_unified_chat_stream.py`、`test_mcp_tools.py`、`test_mcp_integration.py`。
+  - 阶段 H 审核整改：`test_h1_knowledge_info.py`（4）、`test_h2_verify_materials.py`（4）、`test_h3_knowledge_structure.py`（16）、`test_h4_learning_loop.py`（27）、`test_h5_pipeline_stream.py`（3）。
 - **阶段 G 缺陷修复验证**：
   1. 知识点清洗：`extract_knowledge` 去请求前缀/标点，统一入口与编排双入口生效；
   2. Architect concept_only 一致性：校验前规范化 + prompt 硬约束，带 deps/错误 entry-exit 首次即通过；
   3. 降级后重检：降级图合法时 `issues=[]`，仍非法时只保留降级后的真实 Issue。
-- **前端构建与联调**：`npm run build` 成功（1694 modules）；`scripts/verify_frontend.py` 7 项全 PASS；真实浏览器验证登录、Dashboard、AI 学诊助手（SSE「你好」）、全链路历史、学习会话 Coach 五阶段切换。
+- **阶段 H 审核整改验证**：知识/信息前置判别（info → 记忆流程引导）；验证材料在制定材料阶段前置设计并与 Examiner 打通；知识结构库跨会话持久化与 mastery 仅按已判分写回；五步循环服务端编排（子模型为单位、复诊回评估学况、断点续学）；全链路 SSE 进度流与取消；前端渐构段落解析器/靶图工作台/学习会话/知识结构档案/教师调试视图与单一主线。
+- **前端构建与联调**：`npm run build` 成功（1740+ modules）；`scripts/verify_frontend.py` 7 项全 PASS；真实浏览器验证登录、Dashboard、AI 学诊助手（SSE「你好」）、全链路历史、学习会话 Coach 五阶段切换。
 
 ---
 
@@ -553,13 +569,13 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 
 ## 10. 已知边界与后续演进（不粉饰）
 
-1. **回环编排尚未自动串联**：Replanner 输出 `next_step`（architect/material_smith/examiner/done），但当前未在服务端自动驱动「复诊 → 评估学况 → 制定材料 → Coach → 验证」；前端 LearningView 展示决策，`failure_history` 需调用方累积。
-2. **学习会话状态未落库**：LearnerProfile、Diagnosis、Coach 会话、VerificationReport 目前是接口返回/前端内存态，未建学习会话表。
-3. **真实 LLM 端到端未全自动回归**：202 条单测用 Fake LLM 覆盖；真实 DeepSeek 全链路（含「求导法则」`fully_valid=true` 复核）需消耗额度人工验证；真实模型可能仍出现 knowledge_class 误判，规范化只能纠偏不能保证语义最优。
-4. **知识点清洗为前缀规则表**：覆盖常见口语，非常规表达可能不彻底。
+1. **回环编排已服务端化但有边界**：H4 已把五步循环落到 `learning_loop.py` + `/learning/sessions/{id}/step`；前端按步触发单阶段 Agent（含实时 LLM 耗时），未做后台任务队列与断点重试；`inherit` 阶段逐段推进依赖 `advance` 调用，非推送式流。
+2. **知识结构库已建但仍有限**：`learner_knowledge` 已持久化 mastery/两层表述/历史并由全链路与验证写回；但 `source_graph` 只保留最近一次靶图，未做版本历史；表述更新不会自动让旧靶图失效。
+3. **真实 LLM 端到端未全自动回归**：256 条单测用 Fake LLM 覆盖；真实 DeepSeek 全链路（含「求导法则」`fully_valid=true` 复核）需消耗额度人工验证；真实模型可能仍出现 knowledge_class 误判，规范化只能纠偏不能保证语义最优。
+4. **知识点清洗为前缀规则表**：覆盖常见口语，非常规表达可能不彻底；知识/信息判别依赖 LLM 路由 label（`info`），规则层未做硬判。
 5. **工程枚举与《学习观》术语并存**：`knowledge_class`、`concept_only` 等为工程契约枚举；失败类型展示文案已统一采用《学习观》原词「记言待学」（枚举键 `rote_memory`）。
 6. **检索与向量能力未接入**：MCP `search_target_graphs` 为 PG ILIKE；Milvus 已随 compose 预置但未用于靶图/材料召回。
-7. **前端健壮性**：Element Plus 全量引入主 chunk >1.1MB；SSE 回复中的 Markdown 加粗未渲染；无 `vue-tsc` 模板类型门禁与 Playwright E2E。
+7. **前端健壮性**：Element Plus 全量引入主 chunk >1.1MB；Markdown 仅支持行内加粗/斜体/代码（无标题与列表解析）；无 `vue-tsc` 模板类型门禁与 Playwright E2E；旧 `views/learning/LearningView.vue`、`views/pipeline/PipelineView.vue` 因编辑期 IDE 保存错误暂未删除（路由已指向新视图）。
 8. **生成与评审同源**：MaterialSmith 与 Critic 同用 DeepSeek，通过低温度 + 独立 prompt + 规则闸缓解同源偏见；429 固定退避未读取 `Retry-After`。
 
 ---
@@ -604,9 +620,9 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | 继承模型 | `backend/agents/coach/{graph,nodes,prompts,session,state}.py` |
 | 验证模型 | `backend/agents/examiner/*` |
 | 复诊回环 | `backend/agents/replanner/*` |
-| 编排 / 兜底 / 模型 | `backend/core/{orchestrator,retry,llm_factory,knowledge,memory,observability}.py` |
+| 编排 / 兜底 / 模型 | `backend/core/{orchestrator,retry,llm_factory,knowledge,memory,observability,learning_loop}.py` |
 | 统一入口 / 接口 | `backend/api/v1/{unified_chat,pipeline,learning,auth}.py`、`backend/api/router.py` |
-| 数据与迁移 | `backend/db/{migrations,pipeline_store,chat_store,seed}.py`、`scripts/init_db.sql` |
+| 数据与迁移 | `backend/db/{migrations,pipeline_store,chat_store,learning_store,seed}.py`、`scripts/init_db.sql` |
 | MCP | `backend/mcp/{graph_search_server,rule_check_server,client}.py` |
-| 前端 | `frontend/src/{api,stores,router,views,components}/` |
-| 测试与联调 | `tests/`（29 个文件）、`scripts/verify_frontend.py` |
+| 前端 | `frontend/src/{api,stores,router,utils,views,components}/`（渐构段落 `utils/jianggou.ts`、Markdown `utils/markdown.ts`、靶图工作台/知识结构/学习会话/教师调试视图） |
+| 测试与联调 | `tests/`（34 个文件）、`scripts/verify_frontend.py` |
