@@ -410,6 +410,76 @@ async def test_start_session_with_graph_starts_at_evaluate_and_syncs(monkeypatch
     assert captured["sync_kwargs"]["knowledge"] == "求导法则"
 
 
+async def test_start_session_from_target_graph_artifact(monkeypatch):
+    captured: dict = {}
+
+    async def fake_fetch(db, **kwargs):  # noqa: ANN001
+        return None
+
+    async def fake_artifact(db, **kwargs):  # noqa: ANN001
+        captured["artifact_kwargs"] = kwargs
+        return {
+            "target_graph_id": "00000000-0000-0000-0000-000000000001",
+            "knowledge": "求导法则",
+            "graph": _graph(),
+            "materials": [{"material_id": "m1", "submodel_id": "sm1", "type": "upper"}],
+            "critic": {"passed": True, "scores": {}, "issues": []},
+        }
+
+    async def fake_upsert(db, **kwargs):  # noqa: ANN001
+        captured["state"] = kwargs["state"]
+        return {**kwargs["state"], "session_id": kwargs["session_id"]}
+
+    async def fake_sync(db, **kwargs):  # noqa: ANN001
+        captured["synced"] = True
+        return 1
+
+    monkeypatch.setattr(learning_mod, "fetch_learning_session", fake_fetch)
+    monkeypatch.setattr(learning_mod, "fetch_pipeline_artifact", fake_artifact)
+    monkeypatch.setattr(learning_mod, "upsert_learning_session", fake_upsert)
+    monkeypatch.setattr(learning_mod, "sync_knowledge_from_graph", fake_sync)
+    transport = httpx.ASGITransport(app=_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/v1/learning/sessions/start",
+            json={
+                "session_id": "s-from-chat",
+                "knowledge": "求导法则",
+                "target_graph_id": "00000000-0000-0000-0000-000000000001",
+            },
+        )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["stage"] == "evaluate"
+    assert body["session"]["graph"] is not None
+    assert len(body["session"]["materials"]) == 1
+    assert body["session"]["critic"]["passed"] is True
+    assert captured["artifact_kwargs"]["target_graph_id"] == "00000000-0000-0000-0000-000000000001"
+    assert captured["synced"] is True
+
+
+async def test_start_session_target_graph_not_found(monkeypatch):
+    async def fake_fetch(db, **kwargs):  # noqa: ANN001
+        return None
+
+    async def fake_artifact(db, **kwargs):  # noqa: ANN001
+        return None
+
+    async def forbidden_upsert(db, **kwargs):  # noqa: ANN001
+        raise AssertionError("产物不存在时不应创建会话")
+
+    monkeypatch.setattr(learning_mod, "fetch_learning_session", fake_fetch)
+    monkeypatch.setattr(learning_mod, "fetch_pipeline_artifact", fake_artifact)
+    monkeypatch.setattr(learning_mod, "upsert_learning_session", forbidden_upsert)
+    transport = httpx.ASGITransport(app=_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/v1/learning/sessions/start",
+            json={"session_id": "s-missing-artifact", "knowledge": "求导法则", "target_graph_id": "missing"},
+        )
+    assert r.status_code == 404
+
+
 async def test_start_session_resumes_existing(monkeypatch):
     existing = new_session_state("求导法则", graph=_graph(), session_id="s-old")
     existing["stage"] = "verify"

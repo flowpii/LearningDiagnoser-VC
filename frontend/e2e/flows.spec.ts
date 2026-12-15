@@ -603,3 +603,137 @@ test('链路3：知识档案→断点续学恢复同一子模型与 Coach 阶段
   expect(store.active).toBe('s-resume-1')
   expect(store.failure['s-resume-1']).toEqual(['lower_lost'])
 })
+
+test('链路4：AI 诊学助手全链路结果→开始学习→知识渐构（仅 fully_valid 可点）', async ({ page }) => {
+  const startBodies: any[] = []
+  const sseBodyOf = (result: any) =>
+    [
+      {
+        type: 'routing_decision',
+        label: 'full_pipeline',
+        display: '学诊全链路',
+        confidence: 0.92,
+        reason: '想学求导法则，走拆靶图→配材料→语义评审全链路',
+        execution_mode: 'pipeline',
+      },
+      {
+        type: 'pipeline_plan',
+        title: '学诊全链路',
+        intro: '已为您规划「拆靶图 → 配材料 → 语义评审」全链路，正在执行。',
+        steps: [
+          { step: 1, label: '拆靶图', desc: 'Architect' },
+          { step: 2, label: '配材料', desc: 'MaterialSmith' },
+          { step: 3, label: '语义评审', desc: 'Critic' },
+        ],
+      },
+      { type: 'progress', stage: 'architect', label: '拆解靶图' },
+      { type: 'result', result },
+      { type: 'done' },
+    ]
+      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+      .join('')
+  const startedSession = baseSession({
+    session_id: 's-from-chat',
+    knowledge: '求导法则',
+    stage: 'evaluate',
+    graph: MOCK_GRAPH,
+    materials: [],
+  })
+  const startedPayload = {
+    session: startedSession,
+    current_stage: null,
+    stage: 'evaluate',
+    stage_label: '评估学况',
+    current_submodel_id: 'sm1',
+    round: 1,
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    if (await handlePreflight(route)) return
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const method = req.method()
+    if (path === '/api/v1/auth/login' && method === 'POST') return mockLogin(route)
+    if (path === '/api/v1/learning/sessions' && method === 'GET') {
+      return fulfillJson(route, { items: [], count: 0 })
+    }
+    if (path === '/api/v1/chat/stream' && method === 'POST') {
+      const body = req.postDataJSON() || {}
+      const invalid = String(body.message || '').includes('半成品')
+      const result = invalid
+        ? {
+            knowledge: '半成品',
+            fully_valid: false,
+            target_graph_id: 'g-invalid-1',
+            target_graph_status: 'degraded',
+            materials: [{ material_id: 'm0', submodel_id: 'sm1', type: 'upper' }],
+            slot_count: 1,
+            degraded_count: 1,
+            critic: { passed: false },
+            run_id: 'run-0',
+          }
+        : {
+            knowledge: '求导法则',
+            fully_valid: true,
+            target_graph_id: 'g-valid-1',
+            target_graph_status: 'ok',
+            materials: [
+              { material_id: 'm1', submodel_id: 'sm1', type: 'upper', title: '导数定义', content: '导数是瞬时变化率' },
+            ],
+            slot_count: 1,
+            degraded_count: 0,
+            critic: { passed: true },
+            run_id: 'run-1',
+          }
+      return route.fulfill({
+        status: 200,
+        headers: { ...CORS, 'content-type': 'text/event-stream; charset=utf-8' },
+        body: sseBodyOf(result),
+      })
+    }
+    if (path === '/api/v1/learning/sessions/start' && method === 'POST') {
+      startBodies.push(req.postDataJSON() || {})
+      return fulfillJson(route, { ...startedPayload, resumed: false, learner_id: 'e2e-user' })
+    }
+    if (path === '/api/v1/learning/sessions/s-from-chat' && method === 'GET') {
+      return fulfillJson(route, startedPayload)
+    }
+    return fulfillJson(route, { detail: `unmocked ${method} ${path}` }, 404)
+  })
+
+  await login(page)
+  await page.getByRole('button', { name: '开新对话' }).click()
+  await page.waitForURL('**/chat')
+  const input = page.getByPlaceholder(/例如：我想学/)
+  const send = page.getByRole('button', { name: '发送' })
+
+  // 1) fully_valid=false：按钮可见但禁用（不高亮可点）
+  await input.fill('来一份半成品')
+  await send.click()
+  await expect(page.locator('.result-actions')).toHaveCount(1)
+  const invalidBtn = page.getByRole('button', { name: '开始学习' })
+  await expect(invalidBtn).toBeVisible()
+  await expect(invalidBtn).toBeDisabled()
+  await expect(page.getByText(/仅 fully_valid=true 时可开始学习/)).toBeVisible()
+  await expect(page.getByText('target_graph_id: g-invalid-1')).toBeVisible()
+
+  // 2) 新会话拿到 fully_valid=true：发送 + 点击「开始学习」两击内进入知识渐构
+  await page.getByRole('button', { name: '新会话' }).click()
+  await input.fill('我想学求导法则')
+  await send.click()
+  await expect(page.locator('.result-actions')).toHaveCount(1)
+  await expect(page.getByText('fully_valid=true', { exact: true })).toBeVisible()
+  const validBtn = page.getByRole('button', { name: '开始学习' })
+  await expect(validBtn).toBeEnabled()
+  await validBtn.click()
+  await page.waitForURL('**/learning?session=s-from-chat')
+  await expect(page.getByRole('heading', { name: '知识渐构' })).toBeVisible()
+  await expect(page).toHaveTitle('知识渐构 · 学诊 LearningDiagnoser')
+  await expect(page.getByText('当前步骤：评估学况')).toBeVisible()
+  await expect(page.locator('.learning-top-bar')).toContainText('求导法则')
+
+  expect(startBodies).toHaveLength(1)
+  expect(startBodies[0].target_graph_id).toBe('g-valid-1')
+  expect(startBodies[0].knowledge).toBe('求导法则')
+  const active = await page.evaluate(() => localStorage.getItem('ld_active_session'))
+  expect(active).toBe('s-from-chat')
+})

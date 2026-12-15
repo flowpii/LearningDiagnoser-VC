@@ -412,3 +412,52 @@ async def list_learning_sessions(
         }
         for r in rows
     ]
+
+
+async def fetch_pipeline_artifact(
+    db: AsyncSession, *, target_graph_id: str, tenant_id: str = "tenant_default"
+) -> dict[str, Any] | None:
+    """由全链路产物 target_graph_id 取回靶图与最新材料集（供 /sessions/start 复用）。"""
+    gid = _valid_uuid(target_graph_id)
+    if not gid:
+        return None
+    g_row = (
+        await db.execute(
+            text(
+                "SELECT id, knowledge, graph FROM target_graphs "
+                "WHERE id = CAST(:gid AS UUID) AND tenant_id = :tid"
+            ),
+            {"gid": gid, "tid": tenant_id},
+        )
+    ).fetchone()
+    if g_row is None:
+        return None
+    graph = g_row.graph
+    if isinstance(graph, str):
+        graph = json.loads(graph or "{}")
+    m_row = (
+        await db.execute(
+            text(
+                "SELECT materials, critic_report FROM material_sets "
+                "WHERE target_graph_id = CAST(:gid AS UUID) AND tenant_id = :tid "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"gid": gid, "tid": tenant_id},
+        )
+    ).fetchone()
+    materials: Any = []
+    critic: Any = {}
+    if m_row is not None:
+        materials = m_row.materials
+        critic = m_row.critic_report
+        if isinstance(materials, str):
+            materials = json.loads(materials or "[]")
+        if isinstance(critic, str):
+            critic = json.loads(critic or "{}")
+    return {
+        "target_graph_id": gid,
+        "knowledge": str(g_row.knowledge or ""),
+        "graph": graph if isinstance(graph, dict) else {},
+        "materials": materials if isinstance(materials, list) else [],
+        "critic": critic if isinstance(critic, dict) else {},
+    }

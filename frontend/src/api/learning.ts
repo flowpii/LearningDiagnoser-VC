@@ -106,6 +106,7 @@ export interface SessionStartPayload {
   knowledge: string
   graph?: any
   materials?: any[]
+  target_graph_id?: string | null
   profile?: any
   knowledge_kind?: string
   stage?: string | null

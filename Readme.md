@@ -1039,3 +1039,17 @@ npm run test:e2e
 **验收**：`npm run build` 通过；`npx playwright test` → 3 passed（任一时刻左主区 `.step-card` 仅 1 张；右栏可见 Tab 仅 1 个；三区结构、顶栏六阶段/当前子模型、无会话列表与新建表单均断言通过）。
 
 **成果**：知识渐构页三区布局落地，页面组件均 ≤300 行；下一步进入第 4 步「AI 诊学助手 → 知识渐构的通路」。
+
+## 节点 I4 · AI 诊学助手 → 知识渐构的通路（步 4）
+
+**节点目标**：`/chat` 全链路结果卡片增加「开始学习」按钮，携带 `target_graph_id` 调 `POST /api/v1/learning/sessions/start` 建会话并进入 `/learning`；仅 `fully_valid=true` 时高亮可点；`label=info` 引导卡片保持现状。
+
+**实现思路**：
+- **后端（契约扩展）**：`SessionStartRequest` 新增可选 `target_graph_id`；`start_learning_session` 收到该字段时调用 `fetch_pipeline_artifact` 按租户从 `target_graphs` + 最新 `material_sets` 取回 knowledge/graph/materials/critic，复用全链路产物建会话（起始阶段自动从 `evaluate` 开始，并同步知识档案）；产物不存在返回 404，兼容原 `graph/materials` 显式入参。
+- **前端（`UnifiedChatView.vue`）**：结果卡增加 `.result-actions`：`开始学习` 按钮仅在 `fully_valid=true && target_graph_id` 时 `type=primary` 且可点，其余为 `info` 且禁用并显示原因（缺产物 / `fully_valid=false`）；点击后 `startSession({ knowledge, target_graph_id })`，写回 `stores/learning` 的 activeSession 与 failure_history，跳 `/learning?session=...`；结果摘要补展示 `target_graph_id`。`label=info` 引导卡片（`.info-guide-card`）未改动。
+
+**具体动作**：修改 `backend/db/learning_store.py`（新增 `fetch_pipeline_artifact`）、`backend/api/v1/learning.py`、`tests/test_h4_learning_loop.py`（新增产物启动与 404 两条用例）；修改 `frontend/src/api/learning.ts`、`frontend/src/views/chat/UnifiedChatView.vue`；`frontend/e2e/flows.spec.ts` 新增链路4：`fully_valid=false` 时按钮可见禁用不高亮，新会话 `fully_valid=true` 时发送 + 点击「开始学习」两击内进入知识渐构并校验请求体 `target_graph_id`。
+
+**验收**：后端 `pytest -q` → **258 passed**（含新增 2 条）；`npm run build` 通过；`npx playwright test` → **4 passed**（链路2 info 引导卡片回归保持现状，链路4 完成通路与 gating）。
+
+**成果**：对话内容到知识渐构的交接闭环；下一步进入第 5 步「文档同步与 E2E 断言」。

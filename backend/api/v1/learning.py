@@ -28,6 +28,7 @@ from backend.core.learning_loop import (
 from backend.core.logger import get_logger
 from backend.db.learning_store import (
     fetch_learning_session,
+    fetch_pipeline_artifact,
     list_knowledge_structure,
     list_learning_sessions,
     record_verification_mastery,
@@ -390,6 +391,9 @@ class SessionStartRequest(BaseModel):
     knowledge: str = Field(..., min_length=1, max_length=300)
     graph: dict[str, Any] | None = None
     materials: list[dict[str, Any]] | None = None
+    target_graph_id: str | None = Field(
+        None, description="全链路产物 target_graph_id：从中复用靶图与材料集启动会话"
+    )
     profile: dict[str, Any] | None = None
     knowledge_kind: str = Field("knowledge", description="knowledge | info")
     stage: str | None = Field(None, description="可选：手动指定起始阶段")
@@ -436,16 +440,34 @@ async def start_learning_session(
     existing = await fetch_learning_session(db, user_id=uid, tenant_id=tid, session_id=sid)
     if existing is not None:
         return {**_session_payload(existing, resumed=True), "learner_id": current_user.get("user_id")}
+    knowledge = req.knowledge
+    graph = req.graph
+    materials = req.materials
+    critic: dict[str, Any] = {}
+    if req.target_graph_id:
+        # /chat 全链路产物 → /learning：携带 target_graph_id 复用靶图与材料集
+        artifact = await fetch_pipeline_artifact(
+            db, target_graph_id=req.target_graph_id, tenant_id=tid
+        )
+        if artifact is None:
+            raise HTTPException(status_code=404, detail="靶图/材料产物不存在或无权访问")
+        knowledge = str(artifact.get("knowledge") or knowledge)
+        graph = graph or artifact.get("graph")
+        if materials is None:
+            materials = artifact.get("materials") or []
+        critic = artifact.get("critic") or {}
     try:
         state = new_session_state(
-            req.knowledge,
-            graph=req.graph,
-            materials=req.materials,
+            knowledge,
+            graph=graph,
+            materials=materials,
             profile=req.profile,
             knowledge_kind=req.knowledge_kind,
             stage=req.stage,
             session_id=sid,
         )
+        if critic:
+            state["critic"] = critic
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     saved = await upsert_learning_session(db, user_id=uid, tenant_id=tid, session_id=sid, state=state)

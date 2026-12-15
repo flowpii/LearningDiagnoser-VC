@@ -82,6 +82,21 @@
               </el-tag>
             </template>
             <pre class="json">{{ formatResult(m.result) }}</pre>
+            <!-- 全链路产物 → 知识渐构：仅 fully_valid=true 高亮可点；info 引导卡片不走这里 -->
+            <div class="result-actions">
+              <el-button
+                size="small"
+                :type="canStart(m.result) ? 'primary' : 'info'"
+                :disabled="!canStart(m.result) || creating"
+                :loading="startingIndex === i"
+                @click="onStartLearning(m, i)"
+              >
+                开始学习
+              </el-button>
+              <span class="start-hint muted">
+                {{ canStart(m.result) ? '携带 target_graph_id 新建知识渐构会话' : startHint(m.result) }}
+              </span>
+            </div>
           </el-card>
 
           <!-- 引导消息（info 已由上方记忆流程引导卡片展示） -->
@@ -123,10 +138,13 @@
 
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getChatHistory, streamChat } from '../../api/chat'
+import { startSession } from '../../api/learning'
 import type { SseEvent } from '../../api/sse'
 import JianggouList from '../../components/JianggouList.vue'
+import { useLearningStore } from '../../stores/learning'
 import { parseJianggou } from '../../utils/jianggou'
 import { EVEN_SAMPLE_TEXT } from '../../utils/jianggouSamples'
 import { renderMarkdown } from '../../utils/markdown'
@@ -147,6 +165,9 @@ const input = ref('')
 const sending = ref(false)
 const messages = ref<ChatMsg[]>([])
 const msgBox = ref<HTMLElement | null>(null)
+const router = useRouter()
+const creating = ref(false)
+const startingIndex = ref(-1)
 
 function formatResult(r: any): string {
   const { knowledge, target_graph_status, materials, slot_count, degraded_count, critic, fully_valid, run_id } = r
@@ -156,12 +177,51 @@ function formatResult(r: any): string {
     `materials: ${Array.isArray(materials) ? materials.length : 0} 条（slot=${slot_count ?? '-'}，degraded=${degraded_count ?? '-'}）`,
     `critic.passed: ${critic?.passed ?? '-'}`,
     `fully_valid: ${!!fully_valid}`,
+    `target_graph_id: ${r.target_graph_id ?? '-'}`,
     `run_id: ${run_id ?? '-'}`,
   ]
   if (r.architect_issues?.length) {
     lines.push(`architect_issues: ${r.architect_issues.length} 条`)
   }
   return lines.join('\n')
+}
+
+// 仅 fully_valid=true 且带 target_graph_id 的全链路结果才高亮可点
+function canStart(r: any): boolean {
+  return Boolean(r?.fully_valid && r?.target_graph_id)
+}
+
+function startHint(r: any): string {
+  if (!r?.target_graph_id) return '缺少全链路靶图产物（target_graph_id），暂不可开始学习。'
+  if (!r?.fully_valid) return '材料尚未全部通过校验（fully_valid=false），仅 fully_valid=true 时可开始学习。'
+  return ''
+}
+
+async function onStartLearning(msg: ChatMsg, idx: number) {
+  const r = msg.result
+  if (!canStart(r) || creating.value) return
+  const knowledge = String(r?.knowledge || '').trim()
+  if (!knowledge) {
+    ElMessage.error('缺少知识点，无法开始学习')
+    return
+  }
+  creating.value = true
+  startingIndex.value = idx
+  try {
+    const res = await startSession({ knowledge, target_graph_id: String(r.target_graph_id) })
+    const sid = String(res?.session?.session_id || '')
+    if (!sid) throw new Error('未返回 session_id')
+    const store = useLearningStore()
+    store.setActiveSession(sid)
+    store.mergeFailureHistory(sid, res.session?.failure_history || [])
+    ElMessage.success(`已开始知识渐构：${res.session?.knowledge || knowledge}`)
+    await router.push({ path: '/learning', query: { session: sid } })
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '开始学习失败')
+  } finally {
+    creating.value = false
+    startingIndex.value = -1
+  }
 }
 
 async function scrollBottom() {
@@ -390,6 +450,16 @@ async function onSend() {
   white-space: pre-wrap;
   font-size: 12px;
   color: #303133;
+}
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.start-hint {
+  font-size: 12px;
 }
 .composer {
   display: flex;
