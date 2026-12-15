@@ -129,6 +129,7 @@ class AgentFallbackHandler:
             "critic": cls._critic_fallback,
             "intent": cls._intent_fallback,
             "intake": cls._intake_fallback,
+            "diagnostician": cls._diagnostician_fallback,
         }
         handler = fallback_map.get(agent_type)
         if handler:
@@ -186,6 +187,16 @@ class AgentFallbackHandler:
         return {
             "fallback_used": True,
             "profile": None,
+            "status": "fallback",
+        }
+
+    @classmethod
+    async def _diagnostician_fallback(cls) -> dict:
+        """学况诊断降级：诊断不可用，七项诊断回落一般新手先验（由 run_diagnostician 组装）。"""
+        logger.info("fallback.diagnostician_default_prior")
+        return {
+            "fallback_used": True,
+            "items": [],
             "status": "fallback",
         }
 

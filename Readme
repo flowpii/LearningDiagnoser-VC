@@ -648,6 +648,18 @@ python backend/mcp/rule_check_server.py     # 8002
 
 **成果**：pytest +8，累计 144 passed；Intake 单 Agent 与 /api/v1/learning/intake 接口可用。
 
+## 节点 F2 · Diagnostician 学况诊断 Agent
+
+**节点目标**：对照名册「Diagnostician 学况诊断：按第 34 章七项诊断：学习误区、学习偏好、坍缩误区、适配解释、既有知识迁移、适配拆分、掌握情况；画像 + 靶图 → Diagnosis；RAG + 结构化输出」。第 34 章复核：七项诊断逐条落到 prompt；有验证反馈时要「结合验证反馈再次推测」；无历史画像时按「一般人学习该知识的普遍状态」作先验。
+
+**实现思路**：LangGraph 两节点图 diagnose（LLM 结构化输出七项 → 按固定顺序规范化：乱序重排、未知维度丢弃、重复取首、severity 非法归 low、缺项用 prior_item 先验补齐并标 missing=True）→ advise（纯函数：方向 = LLM 建议 > 画像偏好 > bottom_up；按第 34 章「制定材料」规则从非先验条目文本提炼 material_hints：下层丢失→补下层例子与对比例组降低抽象层级；上层丢失→验证材料引导接触上层；下上错配→核对对应关系；概念混淆/负迁移→对比例组；记言待学→用验证材料测未见；掌握度中高→优先补验证材料）。三层兜底：LLM 失败→_diagnostician_fallback→run_diagnostician 七项全部回落先验并走同一 advise。
+
+**踩坑与修正**：① 先验条目文案「暂未见下层丢失」会被 advise 的关键词匹配误命中 → 规约 missing=True 的先验条目不参与文本匹配；② test 预期 mastery 先验含「先验」字样，补齐文案。
+
+**具体动作**：新建 backend/agents/diagnostician/{__init__, state, prompts, nodes, graph}.py（prompts.py 定义 DIAGNOSIS_DIMENSIONS 七项枚举）；learning.py 加 POST /api/v1/learning/diagnose（graph 必填，profile / verification 可选）；llm_factory 加 diagnostician 路由；retry.py 加 _diagnostician_fallback；tests/test_diagnostician.py 8 条（图节点、七项规范化+缺项先验+非法 severity、验证反馈进 prompt、默认先验画像、画像方向偏好、三层兜底回落先验、非法输入、API 200）。
+
+**成果**：pytest +8，累计 152 passed；Diagnostician 单 Agent 与 /api/v1/learning/diagnose 接口可用。
+
 
 
 

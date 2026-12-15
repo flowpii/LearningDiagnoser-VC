@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from backend.agents.diagnostician.graph import run_diagnostician
 from backend.agents.intake.graph import run_intake
 from backend.core.logger import get_logger
 from backend.dependencies import get_current_user
@@ -41,6 +42,35 @@ async def intake_endpoint(
     logger.info(
         "learning.intake",
         status=result.get("status"),
+        user_id=current_user.get("user_id"),
+    )
+    return {**result, "learner_id": current_user.get("user_id")}
+
+
+# ── F2 Diagnostician 学况诊断 ───────────────────────────────
+class DiagnoseRequest(BaseModel):
+    graph: dict[str, Any] = Field(..., description="渐构靶图 TargetGraph")
+    profile: dict[str, Any] | None = Field(
+        None, description="LearnerProfile（可不传，按一般新手先验）"
+    )
+    verification: dict[str, Any] | None = Field(
+        None, description="验证反馈（有则结合反馈再推测）"
+    )
+
+
+@router.post("/diagnose")
+async def diagnose_endpoint(
+    req: DiagnoseRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """F2 Diagnostician：按第 34 章七项诊断给出学况诊断 + 方向建议 + 材料提示。"""
+    result = await run_diagnostician(
+        req.graph, profile=req.profile, verification=req.verification
+    )
+    logger.info(
+        "learning.diagnose",
+        status=result.get("status"),
+        direction=result.get("recommended_direction"),
         user_id=current_user.get("user_id"),
     )
     return {**result, "learner_id": current_user.get("user_id")}

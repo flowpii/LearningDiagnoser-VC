@@ -35,6 +35,7 @@ _AGENT_MODEL_ROUTING: dict[str, str] = {
     "intent": "deepseek-chat",          # 意图识别
     "summarize": "deepseek-chat",       # 对话摘要压缩（记忆管理）
     "intake": "deepseek-chat",          # 学情采集（Intake）
+    "diagnostician": "deepseek-chat",   # 学况诊断（Diagnostician）
 }
 
 # 模型标识符 → DeepSeek API 实际接受的 model 名称
