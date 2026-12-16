@@ -20,7 +20,7 @@ dist/
 !.env.example
 
 # 本地参考资料，不入库
-Instruction/references/
+# Instruction/references/
 
 # 前端依赖与构建产物
 node_modules/
