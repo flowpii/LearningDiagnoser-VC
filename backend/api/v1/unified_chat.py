@@ -29,6 +29,7 @@ from backend.api.v1.chat_flow_api import (
     pending_flow_payload,
     persist_flow,
     stream_confirm_and_start,
+    stream_learning,
     stream_learning_action,
     stream_material_analysis,
     stream_selection_only,
@@ -39,10 +40,12 @@ from backend.core.chat_flow import (
     interpret_selection_reply,
     normalize_flow,
     reset_flow_for_new_material,
+    resolve_selection,
+    start_learning_queue,
 )
 from backend.core.exceptions import InvalidInputError
 from backend.core.knowledge import extract_knowledge
-from backend.core.llm_factory import get_llm
+from backend.core.llm_factory import get_llm, is_local_llm_mode
 from backend.core.logger import get_logger
 from backend.core.material_parser import parse_material_bytes, parse_material_text
 from backend.core.memory import build_thread_id, msg_text
@@ -274,13 +277,50 @@ def _build_route_prompt(message: str, history: dict[str, Any] | None = None) -> 
     return base + "\n\n【会话历史（供理解指代，不要照抄）】\n" + "\n".join(parts)
 
 
+def _local_route(message: str) -> _RouteResult:
+    """本地确定性路由（无远程大模型时）；不新增 label，保持与 _LABEL_TO_MODE 对齐。"""
+    text = str(message or "").strip()
+    low = text.lower()
+    label = "full_pipeline"
+    reason = "本地规则路由：默认进入学诊全链路"
+
+    if "靶图" in low and any(w in low for w in ("只", "仅", "单独", "拆", "不要材料")):
+        label = "build_graph"
+        reason = "本地规则：用户明确只要求拆出渐构靶图"
+    elif any(w in low for w in ("生成学习材料", "生成材料", "配材料", "材料生成")) and "靶图" not in low:
+        label = "materials"
+        reason = "本地规则：用户只要求生成学习材料"
+    elif any(w in low for w in ("语义评审", "评审材料", "审核材料")):
+        label = "review"
+        reason = "本地规则：用户只要求语义评审"
+    elif any(w in low for w in ("新闻", "某年", "数据统计", "记住这个事实")) or (
+        "信息" in low and any(w in low for w in ("记忆", "记住", "事实", "数据"))
+    ):
+        label = "info"
+        reason = "本地规则：内容属于信息（记忆对象），不走渐构靶图"
+    elif re.fullmatch(r"(嗯+|哦+|啊+|好+|行+|哈哈+|ok)[。.!！~～]*", low):
+        label = "clarify"
+        reason = "本地规则：输入过短且意图不明确，需要追问"
+    return _RouteResult(
+        label=label,
+        execution_mode=_LABEL_TO_MODE[label],
+        confidence=0.85,
+        reason=reason,
+    )
+
+
 async def _llm_route(
     message: str,
     *,
     llm: Any = None,
     history: dict[str, Any] | None = None,
 ) -> _RouteResult:
-    """LLM 跨 Agent 意图路由：异常或非法 label 一律降级 full_pipeline，不阻断 SSE 流。"""
+    """LLM 跨 Agent 意图路由：异常或非法 label 一律降级 full_pipeline，不阻断 SSE 流。
+
+    本地确定性模式（未注入 llm 且无远程 Key）走 _local_route，不访问外部模型。
+    """
+    if llm is None and is_local_llm_mode():
+        return _local_route(message)
     label = "full_pipeline"
     reason = "路由判断异常，默认转入学诊全链路"
     try:
@@ -548,6 +588,32 @@ async def _stream_build_graph(
         yield _sse({"type": "error", "message": "靶图拆解异常，请稍后重试"})
 
 
+_LEARN_REQUEST_RE = re.compile(
+    r"^(?:请)?(?:我)?(?:想学习|想学|我要学习|我要学|要学习|要学|"
+    r"帮我学习|帮我学|教我学习|教我|带我学|学习一下|学一下)"
+)
+_LEARN_BLOCK_WORDS = ("靶图", "生成材料", "配材料", "语义评审", "新闻", "怎么学", "如何学")
+_EMPTY_LEARN = (
+    "我想学", "我想学习", "我要学", "我要学习", "想学", "想学习",
+    "帮我学", "帮我学习", "教我", "学习一下", "学一下", "一下",
+)
+
+
+def _explicit_learning_request(message: str) -> str | None:
+    """识别「我想学 X / 帮我学 X / 教我 X」类明确学习请求，返回清洗后的待学知识。"""
+    text = str(message or "").strip()
+    m = _LEARN_REQUEST_RE.match(text)
+    if not text or not m:
+        return None
+    if any(w in text for w in _LEARN_BLOCK_WORDS):
+        return None
+    knowledge = extract_knowledge(text).strip()
+    prefix = m.group(0).strip()
+    if len(knowledge) < 2 or knowledge in _EMPTY_LEARN or knowledge == prefix or knowledge == text:
+        return None
+    return knowledge
+
+
 def _material_from_request(req: UnifiedChatRequest, flow: dict[str, Any]) -> dict[str, Any] | None:
     """从动作载荷 / 已存材料 / 长消息确定本次要分析的材料（解析后的材料字典）。"""
     payload = req.payload or {}
@@ -600,6 +666,56 @@ async def _flow_branch_gen(
         yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow2)}
         turn["summary"] = msg
         turn["label"] = "reset_flow"
+        return
+
+    if kind == "learn_request":
+        knowledge = str(extra.get("knowledge") or extract_knowledge(req.message)).strip()
+        if len(knowledge) < 2:
+            msg = "你想学哪个知识点？请直接告诉我具体名称，或上传/粘贴一份学习材料让我帮你分析。"
+            yield {
+                "type": "routing_decision",
+                "label": "learning_flow",
+                "display": "对话式五步循环",
+                "confidence": 1.0,
+                "reason": "未识别出具体待学知识",
+                "execution_mode": "flow",
+            }
+            yield {"type": "token", "content": msg}
+            turn["summary"] = msg
+            turn["label"] = "learning_flow"
+            return
+        base = reset_flow_for_new_material(flow)
+        resolved = resolve_selection(base, selected_ids=[], custom=[knowledge])
+        queue = resolved["queue"]
+        flow2 = start_learning_queue(base, queue)
+        await persist_flow(current_user, req.session_id, flow2)
+        yield {
+            "type": "routing_decision",
+            "label": "learning_flow",
+            "display": "对话式五步循环",
+            "confidence": 1.0,
+            "reason": f"用户明确提出学习「{knowledge}」，直接进入《学习观》第 34 章五步循环",
+            "execution_mode": "flow",
+        }
+        yield {
+            "type": "token",
+            "content": (
+                f"好的，我们开始学习「{knowledge}」。我会按五步循环推进："
+                "**描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型**，"
+                "每一步都会在对话中呈现卡片；验证未通过时自动进入复诊回环。"
+            ),
+        }
+        yield {
+            "type": "queue",
+            "queue": [{"knowledge": q["knowledge"], "model_hint": q.get("model_hint")} for q in queue],
+            "current": flow2.get("current"),
+            "completed": flow2.get("completed") or [],
+        }
+        yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow2)}
+        async for ev in stream_learning(
+            current_user, req.session_id, flow2, action="continue", turn=turn
+        ):
+            yield ev
         return
 
     if kind == "material":
@@ -849,6 +965,15 @@ async def unified_chat_stream(
                 elif d_action == "cancel":
                     branch_kind = "cancel_select"
                     branch_extra = {"reply": directive.get("reply") or ""}
+                else:
+                    # 不像选择指令：若是明确的「我想学 X」请求，直接开启新的学习循环
+                    learn_k = _explicit_learning_request(msg)
+                    if learn_k:
+                        branch_kind = "learn_request"
+                        branch_extra = {"knowledge": learn_k}
+            elif _explicit_learning_request(msg) and flow.get("phase") not in ("learning",):
+                branch_kind = "learn_request"
+                branch_extra = {"knowledge": _explicit_learning_request(msg)}
             elif flow.get("phase") == "learning" and flow.get("current") and any(
                 w in msg for w in ("下一步", "下一阶段", "继续", "完成本段", "推进")
             ):

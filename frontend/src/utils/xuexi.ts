@@ -106,6 +106,8 @@ export function materialKindLabel(kind?: string): string {
       pdf: 'PDF',
       text: '纯文本',
       paste: '粘贴文本',
+      docx: 'Word 文档',
+      epub: 'EPUB 电子书',
     }[String(kind || '')] || '文本'
   )
 }

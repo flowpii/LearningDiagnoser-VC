@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from backend.agents.replanner.nodes import classify_node, decide_node, rule_classify
 from backend.agents.replanner.state import ReplannerState
 from backend.core.exceptions import InvalidInputError
+from backend.core.llm_factory import is_local_llm_mode
 from backend.core.retry import with_retry
 
 
@@ -45,6 +46,29 @@ async def run_replanner(
         raise InvalidInputError("verification 必须是非空 dict", agent_type="replanner")
     if failure_history is not None and not isinstance(failure_history, list):
         raise InvalidInputError("failure_history 必须是 list", agent_type="replanner")
+
+    # 本地确定性复诊：未注入 llm 且处于离线/占位 Key 模式时。
+    if llm is None and is_local_llm_mode():
+        items = rule_classify(verification)
+        decision = decide_node(
+            {
+                "verification": verification,
+                "failure_items": items,
+                "failure_history": failure_history or [],
+            }
+        )
+        return {
+            "action": decision["action"],
+            "strategy": decision["strategy"],
+            "next_step": decision["next_step"],
+            "failure_items": items,
+            "dominant_failure": decision["dominant_failure"],
+            "material_hints": decision["material_hints"],
+            "reason": decision["reason"],
+            "status": "ok",
+            "fallback_used": False,
+            "source": "local",
+        }
 
     @with_retry(agent_type="replanner")
     async def _invoke() -> dict[str, Any]:

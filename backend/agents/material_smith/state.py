@@ -9,6 +9,9 @@ class MaterialSmithState(TypedDict, total=False):
     graph: dict[str, Any]                                        # 靶图
     concurrency: int                                             # 并行度（默认 6）
     llm: Any                                                     # 可选注入的结构化 LLM（测试用）
+    hints: list[str]                                             # 学况/复诊材料提示（第 34 章「制定材料」）
+    diagnosis: dict[str, Any]                                    # 学况诊断结果（可选）
+    previous_materials: list[dict[str, Any]]                     # 上一轮材料（复诊重制参考）
 
     # ── 中间结果 ──
     slots: list[dict[str, Any]]                                  # 必填槽位（子模型 × 类型 × 数量）

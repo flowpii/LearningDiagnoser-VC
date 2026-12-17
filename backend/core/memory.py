@@ -8,7 +8,7 @@ from typing import Any, Optional
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import MemorySaver
 
-from backend.core.llm_factory import get_llm
+from backend.core.llm_factory import get_llm, is_local_llm_mode
 from backend.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -136,6 +136,23 @@ async def compress_to_summary(
         previous_summary=existing_summary or "（无上次摘要）",
         new_conversations=conversation_text,
     )
+    # 本地确定性摘要：不调用外部模型，按轮次截取用户诉求与助手结论。
+    if llm is None and is_local_llm_mode():
+        turn_lines: list[str] = []
+        for m in messages:
+            if isinstance(m, HumanMessage):
+                turn_lines.append(f"用户：{msg_text(m)[:80]}")
+            elif isinstance(m, AIMessage):
+                turn_lines.append(f"助手：{msg_text(m)[:80]}")
+        prev = (existing_summary or "").strip()
+        body = "\n".join(turn_lines[-8:])
+        summary = f"{prev}\n{body}".strip() if prev else body
+        logger.info(
+            "memory.summary_generated_local",
+            input_messages=len(messages),
+            summary_length=len(summary),
+        )
+        return summary or "（暂无对话内容）"
     _llm = llm if llm is not None else get_llm("summarize")
     response = await _llm.ainvoke([HumanMessage(content=prompt_text)])
     raw = getattr(response, "content", None)

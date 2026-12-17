@@ -64,6 +64,10 @@
               <div class="node-title">输入概念</div>
               <div class="node-body">{{ inputConceptLabel(sub) }}</div>
               <div v-if="signalsOf(sub).length" class="node-sub">判别信号：{{ signalsOf(sub).join('；') }}</div>
+              <div class="dashed-box">
+                <span class="dashed-tag">虚线 · 输入外延</span>
+                <span>{{ inputExtensionOf(sub) }}</span>
+              </div>
             </div>
             <span class="arrow">→</span>
             <div class="node output-node">
@@ -74,6 +78,10 @@
               </div>
               <div v-if="sub.contrast_set?.length" class="node-sub">
                 对比例组：{{ sub.contrast_set.join('、') }}
+              </div>
+              <div class="dashed-box">
+                <span class="dashed-tag">虚线 · 输出陪域</span>
+                <span>{{ outputCodomainOf(sub) }}</span>
               </div>
             </div>
             <span class="arrow">⇒</span>
@@ -106,6 +114,10 @@
             <div class="node output-node">
               <div class="node-title">输出概念</div>
               <div class="node-body">{{ outputConceptLabel(sub) }}</div>
+              <div class="dashed-box">
+                <span class="dashed-tag">虚线 · 输出陪域</span>
+                <span>{{ outputCodomainOf(sub) }}</span>
+              </div>
             </div>
             <span class="arrow">⇒</span>
             <div class="node rule-node">
@@ -169,6 +181,18 @@
           <div v-else class="lower-empty">
             尚未生成下层材料（进入「制定材料」后展示该子模型的输入常量 → 输出常量具体推测）
           </div>
+          <div v-if="verifiedCasesOf(sub.id).length" class="verified-cases">
+            <div class="verified-title">
+              已验证未见情况（{{ verifiedCasesOf(sub.id).length }} 条，已累加到下层）
+            </div>
+            <div v-for="(vc, vi) in verifiedCasesOf(sub.id)" :key="`${sub.id}-vc-${vi}`" class="vc-row">
+              <el-tag size="small" :type="vc.passed ? 'success' : 'danger'">
+                第 {{ vc.round || 1 }} 轮 · {{ scorePercent(vc.score) }}
+              </el-tag>
+              <span class="vc-question">{{ vc.question }}</span>
+              <span v-if="vc.answer" class="vc-answer">作答：{{ vc.answer }}</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -189,6 +213,7 @@ import { ElMessage } from 'element-plus'
 import { getKnowledgeStructure, saveFormulation } from '../api/learning'
 import { MATERIAL_TYPE_LABELS, systemDraftFromSubmodel, type SystemDraft } from '../utils/jianggou'
 import { failureTypeLabel } from '../utils/terms'
+import { scorePercent } from '../utils/xuexi'
 
 const props = defineProps<{
   graph: any | null
@@ -335,6 +360,31 @@ function outputConceptLabel(sub: any) {
 
 function mediatorsOf(sub: any): string[] {
   return (sub.mediators || []).filter((m: any) => typeof m === 'string' && m.trim())
+}
+
+function inputExtensionOf(sub: any): string {
+  const space = sub?.input_space || {}
+  const ext = space.extension || space.extensions || space.notes
+  if (typeof ext === 'string' && ext.trim()) return ext
+  if (Array.isArray(ext) && ext.length) return ext.join('、')
+  const signals = signalsOf(sub)
+  return signals.length ? `由下层例子覆盖：${signals.join('；')}` : '由下层正例/负例的具体例子确定外延'
+}
+
+function outputCodomainOf(sub: any): string {
+  const space = sub?.output_space || {}
+  const codomain = space.codomain || space.range || space.extension
+  if (typeof codomain === 'string' && codomain.trim()) return codomain
+  if (Array.isArray(codomain) && codomain.length) return codomain.join('、')
+  const neg = negativesOf(sub)
+  const concept = outputConceptLabel(sub)
+  return neg.length ? `${concept} / 非 ${neg.join('、')}` : concept
+}
+
+function verifiedCasesOf(sid: string): any[] {
+  const raw = graph.value?.verified_cases
+  if (!Array.isArray(raw)) return []
+  return raw.filter((v: any) => String(v?.submodel_id || '') === sid)
 }
 
 function lowerMaterials(sid: string): any[] {
@@ -628,6 +678,24 @@ watch(
   margin-top: 3px;
   line-height: 1.35;
 }
+.dashed-box {
+  margin-top: 4px;
+  padding: 3px 5px;
+  border: 1px dashed #c0c4cc;
+  border-radius: 4px;
+  background: #fafafa;
+  font-size: 11px;
+  color: #606266;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dashed-tag {
+  font-size: 10px;
+  color: #909399;
+  font-weight: 700;
+}
 .arrow {
   align-self: center;
   color: #909399;
@@ -720,6 +788,38 @@ watch(
 }
 .lower-empty {
   font-size: 12px;
+  color: #909399;
+}
+.verified-cases {
+  margin-top: 7px;
+  padding: 6px 7px;
+  border: 1px dashed #c9d8f5;
+  border-radius: 5px;
+  background: #f7faff;
+}
+.verified-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7e3fb5;
+  margin-bottom: 4px;
+}
+.vc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 0;
+  border-top: 1px dotted #e4e7ed;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.vc-row:first-of-type {
+  border-top: none;
+}
+.vc-question {
+  color: #303133;
+}
+.vc-answer {
   color: #909399;
 }
 .deps-row {

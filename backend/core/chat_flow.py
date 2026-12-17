@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
 from backend.core.knowledge import extract_knowledge
+from backend.core.llm_factory import is_local_llm_mode
 from backend.core.learning_loop import (
     current_coach_stage,
     execute_step,
@@ -283,8 +284,55 @@ def _parse_selection_regex(message: str, flow: dict[str, Any]) -> dict[str, Any]
         return {"action": "confirm", "selected_ids": knowledge_ids, "custom": [], "reply": ""}
     if any(w in low for w in _CONFIRM_WORDS):
         selected = list(flow.get("selected") or knowledge_ids)
+        # 「学求导法则并开始」：提到具体候选名时，以提到的为准，而不是确认全部已选。
+        mentioned = _mentioned_candidate_ids(text, candidates)
+        if mentioned:
+            selected = mentioned
         return {"action": "confirm", "selected_ids": selected, "custom": [], "reply": ""}
     return None
+
+
+def _mentioned_candidate_ids(text: str, candidates: list[dict[str, Any]]) -> list[str]:
+    mentioned: list[str] = []
+    for c in candidates:
+        if not isinstance(c, dict):
+            continue
+        name = str(c.get("knowledge") or "").strip()
+        if len(name) >= 2 and name in text and c.get("id") not in mentioned:
+            mentioned.append(str(c.get("id")))
+    return mentioned
+
+
+_EXCLUDE_WORDS = ("不要", "除了", "去掉", "不学", "删掉", "排除", "别学", "除去")
+_GO_WORDS = ("并开始", "开始学习", "直接开始", "就学这些", "开始吧", "立即开始", "然后开始")
+
+
+def _parse_selection_names(message: str, flow: dict[str, Any]) -> dict[str, Any] | None:
+    """规则：直接按候选名称匹配（如「学偶数和求导法则」「不要历史背景」），零 Token。"""
+    text = str(message or "").strip()
+    if not text:
+        return None
+    candidates = [c for c in flow.get("candidates") or [] if isinstance(c, dict)]
+    if not candidates:
+        return None
+    mentioned = _mentioned_candidate_ids(text, candidates)
+    if not mentioned:
+        return None
+    knowledge_ids = [c["id"] for c in candidates if c.get("kind") != "information"]
+    low = text.lower()
+    if any(w in low for w in _EXCLUDE_WORDS):
+        base = list(flow.get("selected") or knowledge_ids)
+        remaining = [i for i in base if i not in mentioned]
+        if not remaining:
+            remaining = [i for i in knowledge_ids if i not in mentioned]
+        return {"action": "select", "selected_ids": remaining, "custom": [], "reply": ""}
+    wants_go = any(w in low for w in _GO_WORDS + _CONFIRM_WORDS)
+    return {
+        "action": "confirm" if wants_go else "select",
+        "selected_ids": mentioned,
+        "custom": [],
+        "reply": "",
+    }
 
 
 async def interpret_selection_reply(
@@ -296,14 +344,20 @@ async def interpret_selection_reply(
     """在候选待学知识待确认阶段，理解用户的自然语言回复。
 
     返回 {"action": "confirm"|"select"|"cancel"|"chat", "selected_ids": [...], "custom": [...], "reply": str}
-    - 规则优先（零 Token）：确认 / 取消 / 序号选择 / 加上补充；
+    - 规则优先（零 Token）：确认 / 取消 / 序号选择 / 加上补充 / 名称匹配；
     - 规则未命中时再交给结构化 LLM 辅助判断；失败或不像选择指令则回落 chat（走原有意图路由）。
+    - 本地确定性模式（无 llm 且未配置远程 Key）不调用 LLM，未命中规则直接回落 chat。
     """
     hit = _parse_selection_regex(message, flow)
     if hit is not None:
         return hit
+    hit = _parse_selection_names(message, flow)
+    if hit is not None:
+        return hit
     candidates = flow.get("candidates") or []
     if not candidates or not str(message or "").strip():
+        return {"action": "chat", "selected_ids": [], "custom": [], "reply": ""}
+    if llm is None and is_local_llm_mode():
         return {"action": "chat", "selected_ids": [], "custom": [], "reply": ""}
     try:
         from pydantic import BaseModel, Field

@@ -28,10 +28,12 @@ from backend.core.memory import build_thread_id
 from backend.db.chat_store import get_chat_flow_state, save_chat_flow_state
 from backend.db.learning_store import (
     fetch_learning_session,
+    list_knowledge_structure,
     record_verification_mastery,
     sync_knowledge_from_graph,
     upsert_learning_session,
 )
+from backend.agents.intake.nodes import default_profile
 from backend.dependencies import AsyncSessionLocal
 
 logger = get_logger(__name__)
@@ -97,6 +99,55 @@ async def _load_learning_state(user: dict[str, Any], session_id: str) -> dict[st
 async def load_learning_state(user: dict[str, Any], session_id: str) -> dict[str, Any] | None:
     """对外暴露的当前学习会话状态读取（供恢复待办卡片 / 对话快捷推进用）。"""
     return await _load_learning_state(user, session_id)
+
+
+async def _load_learner_profile(user: dict[str, Any], knowledge: str) -> dict[str, Any]:
+    """从跨会话知识结构库构建学习者画像（第 34 章「评估学况」的既有知识/历史信息）。
+
+    没有任何历史记录时回落到一般新手先验（default_profile）。
+    """
+    uid = str(user.get("user_id") or "")
+    tid = user.get("tenant_id") or "tenant_default"
+    rows: list[dict[str, Any]] = []
+    try:
+        async with AsyncSessionLocal() as s:
+            rows = await list_knowledge_structure(s, user_id=uid, tenant_id=tid)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("chat_flow.load_profile_failed", error=str(e))
+        return default_profile(goal=knowledge)
+    if not rows:
+        return default_profile(goal=knowledge)
+
+    known: list[str] = []
+    positive: list[str] = []
+    for r in rows:
+        try:
+            mastery = float(r.get("mastery_level") or 0.0)
+        except (TypeError, ValueError):
+            mastery = 0.0
+        if mastery < 0.6:
+            continue
+        name = str(r.get("submodel_name") or r.get("knowledge") or "").strip()
+        if name and name not in known:
+            known.append(name)
+        kn = str(r.get("knowledge") or "").strip()
+        if kn and kn != knowledge and mastery >= 0.6 and kn not in positive and len(positive) < 4:
+            positive.append(kn)
+
+    same = [r for r in rows if str(r.get("knowledge") or "") == knowledge]
+    notes_bits = [f"来自知识结构库（{len(rows)} 条子模型记录）"]
+    if known:
+        notes_bits.append("已掌握：" + "、".join(known[:5]))
+    if same:
+        notes_bits.append(f"当前知识已有 {len(same)} 个子模型历史记录，按复学处理")
+    return {
+        "goal": knowledge,
+        "known": known[:8],
+        "preferred_direction": "bottom_up",
+        "transfer": {"positive": positive, "negative": []},
+        "notes": "；".join(notes_bits),
+        "source": "learner_knowledge",
+    }
 
 
 async def _persist_learning_state(user: dict[str, Any], state: dict[str, Any]) -> None:
@@ -296,6 +347,7 @@ def _cards_for_event(state: dict[str, Any], ev: dict[str, Any]) -> list[dict[str
                     "diagnosis": state.get("diagnosis"),
                     "recommended_direction": ev.get("recommended_direction"),
                     "summary": ev.get("summary"),
+                    "profile": state.get("profile"),
                 },
             }
         ]
@@ -311,6 +363,7 @@ def _cards_for_event(state: dict[str, Any], ev: dict[str, Any]) -> list[dict[str
                     "graph": state.get("graph"),
                     "degraded_count": ev.get("degraded_count", 0),
                     "critic_passed": bool(ev.get("critic_passed")),
+                    "material_hints": ev.get("material_hints") or [],
                 },
             }
         ]
@@ -326,6 +379,8 @@ def _cards_for_event(state: dict[str, Any], ev: dict[str, Any]) -> list[dict[str
                     "passed_submodels": ev.get("passed_submodels") or [],
                     "failed_submodels": ev.get("failed_submodels") or [],
                     "average_score": ev.get("average_score"),
+                    "verified_cases_added": ev.get("verified_cases_added", 0),
+                    "graph": state.get("graph"),
                 },
             }
         ]
@@ -418,11 +473,13 @@ async def stream_learning(
         if not lid:
             lid = _new_learning_session_id(session_id, flow)
             flow["learning_session_id"] = lid
+            profile = await _load_learner_profile(user, current)
             state = new_session_state(
                 current,
                 stage="describe",
                 session_id=lid,
                 knowledge_kind="knowledge",
+                profile=profile,
             )
             state["session_id"] = lid
             is_new_session = True
@@ -430,6 +487,8 @@ async def stream_learning(
         else:
             loaded = await _load_learning_state(user, lid)
             state = loaded or new_session_state(current, stage="describe", session_id=lid)
+            if not state.get("profile"):
+                state["profile"] = await _load_learner_profile(user, current)
             state["session_id"] = lid
 
         run_action = action if (steps == 1 and action) else "continue"
@@ -517,6 +576,9 @@ async def stream_learning(
                 f"\n「{current}」进入**验证模型**：下面是用**未见情况**出的验证题。"
                 "《学习观》：记忆验证的是重现已见情况，学习验证的是泛化未见情况；请写下你的推测过程而不是复述讲解。"
             )
+            hints_used = _collect_hints_for_display(state)
+            if hints_used and state.get("round", 1) > 1:
+                narrative.append("\n> 本轮已按学况调整材料：" + "；".join(hints_used[:3]))
             yield {"type": "card", "card_type": "verify", "data": data}
             yield {
                 "type": "actions",
@@ -559,6 +621,19 @@ async def stream_learning(
     yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow, last_state)}
     turn["summary"] = text or "已推进学习循环"
     turn["label"] = "learning_flow"
+
+
+def _collect_hints_for_display(state: dict[str, Any]) -> list[str]:
+    hints: list[str] = []
+    for src in (
+        (state.get("diagnosis") or {}).get("material_hints") if isinstance(state.get("diagnosis"), dict) else None,
+        (state.get("replan") or {}).get("material_hints") if isinstance(state.get("replan"), dict) else None,
+    ):
+        for h in src or []:
+            text = str(h).strip()
+            if text and text not in hints:
+                hints.append(text)
+    return hints
 
 
 def _direction_label(direction: str) -> str:

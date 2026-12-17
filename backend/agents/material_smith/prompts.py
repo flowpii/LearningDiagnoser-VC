@@ -25,8 +25,11 @@ def build_material_prompt(
     slot: dict[str, Any],
     issues: list[str] | None = None,
     existing_materials: list[dict[str, Any]] | None = None,
+    hints: list[str] | None = None,
+    previous_materials: list[dict[str, Any]] | None = None,
 ) -> str:
-    """用户提示：子模型信息 + 槽位 + 修复 Issue +（verify 阶段）已有材料摘要。"""
+    """用户提示：子模型信息 + 槽位 + 修复 Issue +（verify 阶段）已有材料摘要
+    + 学况提示（第 34 章：根据评估学况有针对性制定材料）。"""
     sub = None
     for s in graph.get("submodels") or []:
         if isinstance(s, dict) and s.get("id") == slot.get("submodel_id"):
@@ -54,4 +57,18 @@ def build_material_prompt(
             }
             for m in existing_materials[:8]
         ]
+    if hints:
+        payload["diagnosis_hints"] = [str(h) for h in hints if h][:8]
+        payload.setdefault(
+            "instruction",
+            "请结合 diagnosis_hints 调整本条材料：命中什么学况就补什么材料（如概念混淆补对比例组/特征对比，"
+            "下层丢失降低例子抽象层级，上层丢失强化上料与验证材料）。",
+        )
+    if previous_materials:
+        payload["previous_round_types"] = sorted(
+            {str(m.get("type")) for m in previous_materials if isinstance(m, dict)}
+        )
+        payload["instruction"] = (
+            "这是复诊后的重新制定材料：请针对学况提示改进内容，不要原样重复上一轮材料。"
+        )
     return json.dumps(payload, ensure_ascii=False)

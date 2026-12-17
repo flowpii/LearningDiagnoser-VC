@@ -47,6 +47,20 @@
               <span class="k">输入信号</span>
               <span class="v">{{ s.input_space.signal.slice(0, 3).join('；') }}</span>
             </div>
+            <div class="sm-forms">
+              <div class="sm-form">
+                <span class="k">输入内涵</span>
+                <span class="v">{{ draftOf(s).input_intro || '—' }}</span>
+              </div>
+              <div class="sm-form">
+                <span class="k">输出内涵</span>
+                <span class="v">{{ draftOf(s).output_intro || '—' }}</span>
+              </div>
+              <div class="sm-form">
+                <span class="k">映射规律</span>
+                <span class="v">{{ draftOf(s).mapping_rule || '—' }}</span>
+              </div>
+            </div>
           </div>
         </div>
         <div v-if="deps.length" class="deps-row">
@@ -62,8 +76,16 @@
         <div class="layer-tag lower">下层 · 对象与具体推测</div>
         <p class="lower-hint">
           每个子模型将配齐从<strong>输入常量</strong>到<strong>输出常量</strong>的具体推测（正例 / 负例 / 对比例组 / 下料），
-          并用例子归纳上层判据或映射规律；下一步「制定材料」完成配齐。
+          并用例子归纳上层判据或映射规律；下一步「制定材料」完成配齐。验证模型时通过的<strong>未见情况案例</strong>也会累加到下层。
         </p>
+        <div v-if="verifiedCases.length" class="verified-box">
+          <div class="verified-title">已验证未见情况（{{ verifiedCases.length }} 条，已累加到下层）</div>
+          <div v-for="(vc, i) in verifiedCases" :key="i" class="vc-item">
+            <span class="vc-sub">{{ vc.submodel_id || '模型' }} · 第 {{ vc.round || 1 }} 轮 · 得分 {{ scorePct(vc.score) }}</span>
+            <span class="vc-q">{{ vc.question }}</span>
+            <span v-if="vc.answer" class="vc-a">你的作答：{{ vc.answer }}</span>
+          </div>
+        </div>
       </div>
     </div>
     <div v-else class="gc-empty">靶图拆解未返回可用结构。</div>
@@ -72,6 +94,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { systemDraftFromSubmodel, type SystemDraft } from '../../utils/jianggou'
 
 const props = withDefaults(
   defineProps<{
@@ -87,6 +110,18 @@ const submodels = computed<any[]>(() =>
   Array.isArray(props.graph?.submodels) ? props.graph.submodels : [],
 )
 const deps = computed<any[]>(() => (Array.isArray(props.graph?.deps) ? props.graph.deps : []))
+const verifiedCases = computed<any[]>(() =>
+  Array.isArray(props.graph?.verified_cases) ? props.graph.verified_cases : [],
+)
+
+function draftOf(sub: any): SystemDraft {
+  return systemDraftFromSubmodel(sub)
+}
+
+function scorePct(score: any): string {
+  if (typeof score !== 'number' || Number.isNaN(score)) return '—'
+  return `${Math.round(score * 100)}%`
+}
 const classLabel = computed(() =>
   props.graph?.knowledge_class === 'concept_only'
     ? '概念判别模型'
@@ -269,6 +304,62 @@ function roleTone(sub: any): string {
   font-size: 12px;
   color: #7a4b4b;
   line-height: 1.65;
+}
+.sm-forms {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--ld-line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sm-form {
+  display: flex;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+.sm-form .k {
+  flex: none;
+  color: var(--ld-faint);
+}
+.sm-form .v {
+  word-break: break-word;
+}
+.verified-box {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border: 1px dashed #c9d8f5;
+  border-radius: 8px;
+  background: #f7faff;
+}
+.verified-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ld-verify);
+  margin-bottom: 4px;
+}
+.vc-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+  border-top: 1px dotted var(--ld-line-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.vc-item:first-of-type {
+  border-top: none;
+}
+.vc-sub {
+  color: var(--ld-faint);
+}
+.vc-q {
+  color: #303133;
+}
+.vc-a {
+  color: var(--ld-muted);
 }
 .gc-empty {
   font-size: 12px;

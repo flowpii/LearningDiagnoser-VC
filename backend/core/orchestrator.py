@@ -15,7 +15,7 @@ from backend.agents.critic.graph import run_critic
 from backend.agents.material_smith.graph import run_material_smith
 from backend.core.exceptions import InvalidInputError
 from backend.core.knowledge import extract_knowledge
-from backend.core.llm_factory import get_structured_llm
+from backend.core.llm_factory import get_structured_llm, is_local_llm_mode
 from backend.core.logger import get_logger
 from backend.core.retry import with_retry
 
@@ -40,6 +40,14 @@ async def recognize_intent(message: str, *, llm: Any = None) -> str:
     """意图识别（带三层兜底）：无法识别或失败一律退回 full_pipeline。"""
     if not isinstance(message, str) or not message.strip():
         raise InvalidInputError("message 不能为空", agent_type="intent")
+
+    # 本地确定性模式：不访问外部大模型，按关键词判断是否「只拆靶图」。
+    if llm is None and is_local_llm_mode():
+        low = message.strip().lower()
+        only_graph = ("靶图" in low) and any(
+            w in low for w in ("只", "仅", "单独", "不要材料", "拆个", "拆一下", "拆出")
+        )
+        return INTENT_BUILD_GRAPH if only_graph else INTENT_FULL_PIPELINE
 
     @with_retry(agent_type="intent")
     async def _invoke() -> dict[str, Any]:

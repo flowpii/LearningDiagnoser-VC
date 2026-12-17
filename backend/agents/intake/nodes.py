@@ -8,7 +8,8 @@ from pydantic import BaseModel, ConfigDict
 from backend.agents.intake.prompts import SYSTEM_PROMPT, build_user_prompt
 from backend.agents.intake.state import IntakeState
 from backend.core.exceptions import AgentExecutionError
-from backend.core.llm_factory import get_structured_llm
+from backend.core.knowledge import extract_knowledge
+from backend.core.llm_factory import get_structured_llm, is_local_llm_mode
 
 ALLOWED_DIRECTIONS = ("bottom_up", "top_down", "mixed")
 
@@ -71,8 +72,55 @@ def default_profile(goal: str = "") -> dict[str, Any]:
     }
 
 
+def _local_extract(conversation: list[dict[str, str]], goal_hint: str) -> dict[str, Any]:
+    """本地规则抽取画像：目标 / 已学 / 偏好方向（零 Token）。"""
+    user_texts = [
+        str(m.get("content") or "").strip()
+        for m in conversation
+        if str(m.get("role") or "user") == "user" and str(m.get("content") or "").strip()
+    ]
+    last = user_texts[-1] if user_texts else ""
+    goal = goal_hint.strip()
+    if not goal and last:
+        raw = extract_knowledge(last)
+        segs = [s.strip() for s in __import__("re").split(r"[，,。；;！!？?\n]+", raw) if s.strip()]
+        segs = [
+            s
+            for s in segs
+            if not __import__("re").search(r"学过|先看|先给|先讲|偏好|自上|自下|混合|交替", s)
+        ]
+        goal = segs[0] if segs else ""
+    known: list[str] = []
+    for t in user_texts:
+        for m in __import__("re").finditer(r"学过(.+?)(?:[，,。；;]|$)", t):
+            for piece in __import__("re").split(r"[、,，和及\s]+", m.group(1)):
+                s = piece.strip()
+                if s and s not in known:
+                    known.append(s)
+    direction = "bottom_up"
+    joined = " ".join(user_texts)
+    if any(w in joined for w in ("先看规则", "先给规则", "自上", "先讲原理", "规例")):
+        direction = "top_down"
+    elif any(w in joined for w in ("混合", "都行", "交替")):
+        direction = "mixed"
+    return {
+        "goal": goal,
+        "known": known,
+        "preferred_direction": direction,
+        "positive_transfer": [],
+        "negative_transfer": [],
+        "notes": "本地规则抽取的学习画像（无大模型模式）",
+    }
+
+
 async def extract_node(state: IntakeState) -> dict[str, Any]:
     """节点一：调用结构化 LLM 从对话中抽取画像原始字段（失败由外层三层兜底接管）。"""
+    if state.get("llm") is None and is_local_llm_mode():
+        return {
+            "extracted": _local_extract(
+                state.get("conversation") or [], state.get("goal_hint") or ""
+            )
+        }
     llm = state.get("llm") or get_structured_llm("intake", IntakeOutput)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

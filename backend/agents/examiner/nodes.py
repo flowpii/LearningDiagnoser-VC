@@ -15,7 +15,7 @@ from backend.agents.examiner.prompts import (
 )
 from backend.agents.examiner.state import ExaminerState
 from backend.core.exceptions import AgentExecutionError
-from backend.core.llm_factory import get_structured_llm
+from backend.core.llm_factory import get_structured_llm, is_local_llm_mode
 from backend.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -146,7 +146,8 @@ async def generate_node(state: ExaminerState) -> dict[str, Any]:
     missing = [s for s in subs if str(s["id"]) not in verify_by_sid]
 
     by_sid: dict[str, dict[str, Any]] = {}
-    if missing:
+    local_skip = state.get("llm") is None and is_local_llm_mode()
+    if missing and not local_skip:
         llm = state.get("llm") or get_structured_llm("examiner", VerificationGenerateOutput)
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},

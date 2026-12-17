@@ -13,7 +13,10 @@ from backend.agents.architect.nodes import (
     validate_node,
 )
 from backend.agents.architect.state import ArchitectState
+from backend.agents.architect.local import build_local_graph
+from backend.rules.target_graph_rules import validate_target_graph
 from backend.core.exceptions import InvalidInputError
+from backend.core.llm_factory import is_local_llm_mode
 from backend.core.retry import with_retry
 
 
@@ -60,6 +63,23 @@ async def run_architect(
     """
     if not isinstance(knowledge, str) or not knowledge.strip():
         raise InvalidInputError("knowledge 不能为空", agent_type="architect")
+
+    # 本地确定性引擎：未注入 llm 且当前处于离线/占位 Key 模式时，不访问外部模型。
+    if llm is None and is_local_llm_mode():
+        graph = build_local_graph(knowledge.strip(), knowledge_class=knowledge_class)
+        issues = validate_target_graph(graph)
+        return {
+            "graph": graph,
+            "status": "ok" if not issues else "degraded",
+            "issues": [
+                {"rule": i.rule, "code": i.code, "path": i.path, "message": i.message[:200]}
+                for i in issues
+            ],
+            "warnings": [] if not issues else ["本地靶图未通过全部规则校验，请检查知识表述"],
+            "attempt": 1,
+            "knowledge_class": graph.get("knowledge_class"),
+            "source": "local",
+        }
 
     @with_retry(agent_type="architect")
     async def _invoke() -> dict[str, Any]:
