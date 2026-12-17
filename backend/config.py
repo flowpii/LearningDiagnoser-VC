@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com/v1"
     deepseek_model_chat: str = "deepseek-chat"
     deepseek_model_coder: str = "deepseek-coder"
+    # 运行模式：auto（默认；无有效 Key 时自动启用本地确定性引擎）| local | llm
+    # 本地模式不访问任何外部大模型，仍完整运行《学习观》五步循环，便于离线演示与测试。
+    llm_mode: str = "auto"
 
     # ── JWT 认证 ──
     jwt_secret_key: str          # 必填

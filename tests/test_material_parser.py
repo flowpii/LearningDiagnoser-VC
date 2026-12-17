@@ -91,3 +91,107 @@ def test_extract_sections_ignores_long_lines_and_limits():
     secs = extract_sections("\n".join(lines), kind="markdown", limit=2)
     assert [s["title"] for s in secs] == ["A", "B"]
     assert all(s["chars"] >= 0 for s in secs)
+
+
+def _make_docx_bytes(paragraphs: list[str]) -> bytes:
+    import io
+    import zipfile
+
+    body = "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs)
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{body}</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def _make_epub_bytes(chapters: list[tuple[str, str]]) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.xhtml"/></rootfiles></container>',
+        )
+        for name, html in chapters:
+            zf.writestr(name, html)
+    return buf.getvalue()
+
+
+def test_parse_docx_extracts_paragraphs_and_sections():
+    data = _make_docx_bytes(
+        ["第一章 导数", "导数是函数在某点的瞬时变化率，描述变化快慢。", "第二章 求导法则", "和差积商各有对应的求导法则。"]
+    )
+    parsed = parse_material_bytes("讲义.docx", data)
+    assert parsed["kind"] == "docx"
+    assert parsed["title"] == "讲义.docx"
+    assert "瞬时变化率" in parsed["text"]
+    assert "求导法则" in parsed["text"]
+    assert [s["title"] for s in parsed["sections"]] == ["第一章 导数", "第二章 求导法则"]
+
+
+def test_parse_epub_extracts_chapters_in_spine_order():
+    data = _make_epub_bytes(
+        [
+            (
+                "OEBPS/content.xhtml",
+                "<html><body><h1>第一章 极限</h1><p>极限描述变量趋近某个值的过程与趋势。</p></body></html>",
+            ),
+            (
+                "OEBPS/ch2.xhtml",
+                "<html><body><h1>第二章 导数</h1><p>导数是瞬时变化率，与极限密切相关。</p></body></html>",
+            ),
+        ]
+    )
+    parsed = parse_material_bytes("微积分.epub", data)
+    assert parsed["kind"] == "epub"
+    assert parsed["title"] == "微积分.epub"
+    assert "极限描述" in parsed["text"]
+    assert "瞬时变化率" in parsed["text"]
+    assert parsed["chars"] > 20
+
+
+def test_parse_docx_and_epub_invalid_archives_raise():
+    with pytest.raises(InvalidInputError):
+        parse_material_bytes("broken.docx", b"not a zip at all")
+    with pytest.raises(InvalidInputError):
+        parse_material_bytes("broken.epub", b"not a zip at all")
+
+
+def test_parse_epub_follows_opf_spine_order():
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>',
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf">'
+            '<manifest><item id="c2" href="ch2.xhtml"/><item id="c1" href="ch1.xhtml"/></manifest>'
+            '<spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>',
+        )
+        zf.writestr(
+            "OEBPS/ch1.xhtml",
+            "<html><body><h1>第一章 极限</h1><p>极限描述变量趋近某个值的过程与趋势。</p></body></html>",
+        )
+        zf.writestr(
+            "OEBPS/ch2.xhtml",
+            "<html><body><h1>第二章 导数</h1><p>导数是瞬时变化率，与极限密切相关。</p></body></html>",
+        )
+    parsed = parse_material_bytes("book.epub", buf.getvalue())
+    assert parsed["kind"] == "epub"
+    text = parsed["text"]
+    assert "content.opf" not in text
+    assert text.index("极限描述") < text.index("瞬时变化率")

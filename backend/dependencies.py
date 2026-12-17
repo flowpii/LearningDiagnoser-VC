@@ -11,18 +11,22 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from backend.config import get_settings
 
 settings = get_settings()
 
-# 异步引擎（连接池）
-engine = create_async_engine(
-    settings.database_url,
-    pool_size=10,
-    max_overflow=20,
-    echo=False,
-)
+# 异步引擎：生产使用连接池；测试环境（APP_ENV=test）使用 NullPool，
+# 避免 pytest 每个用例独立事件循环时复用绑定到旧循环的 asyncpg 连接。
+_engine_kwargs: dict = {"echo": False}
+if settings.app_env == "test":
+    _engine_kwargs["poolclass"] = NullPool
+else:
+    _engine_kwargs["pool_size"] = 10
+    _engine_kwargs["max_overflow"] = 20
+
+engine = create_async_engine(settings.database_url, **_engine_kwargs)
 
 # 会话工厂：Agent 节点、迁移脚本、测试都可复用
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)

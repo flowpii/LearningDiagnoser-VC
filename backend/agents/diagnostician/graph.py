@@ -5,11 +5,17 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
+from backend.agents.diagnostician.local import (
+    _verification_facts,
+    local_diagnose,
+    local_summary,
+)
 from backend.agents.diagnostician.nodes import advise_node, diagnose_node, prior_item
 from backend.agents.diagnostician.prompts import DIAGNOSIS_DIMENSIONS
 from backend.agents.diagnostician.state import DiagnosticianState
 from backend.agents.intake.nodes import default_profile
 from backend.core.exceptions import InvalidInputError
+from backend.core.llm_factory import is_local_llm_mode
 from backend.core.retry import with_retry
 
 
@@ -47,6 +53,29 @@ async def run_diagnostician(
 
     # 无历史画像：按「一般新手」先验画像（零基础、偏好自下学习）
     prof = profile if isinstance(profile, dict) and profile else default_profile()
+
+    # 本地确定性诊断：未注入 llm 且处于离线/占位 Key 模式时。
+    if llm is None and is_local_llm_mode():
+        items = local_diagnose(graph, prof, verification)
+        facts = _verification_facts(verification)
+        advice = advise_node(
+            {
+                "items": items,
+                "profile": prof,
+                "llm_direction": "",
+                "llm_summary": local_summary(items, facts),
+            }
+        )
+        return {
+            "items": items,
+            "missing_dimensions": [],
+            "recommended_direction": advice["recommended_direction"],
+            "material_hints": advice["material_hints"],
+            "summary": advice["summary"],
+            "status": "ok",
+            "fallback_used": False,
+            "source": "local",
+        }
 
     @with_retry(agent_type="diagnostician")
     async def _invoke() -> dict[str, Any]:

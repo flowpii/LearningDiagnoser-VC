@@ -13,6 +13,15 @@
     <p class="diag-direction-desc">{{ directionDesc(direction) }}</p>
     <div v-if="summary" class="diag-summary">{{ summary }}</div>
 
+    <div v-if="profile" class="diag-profile">
+      <span class="ld-chip custom">{{ profileSource }}</span>
+      <span v-if="profile.goal" class="pf-item">目标：{{ profile.goal }}</span>
+      <span v-if="profileKnown.length" class="pf-item">已学：{{ profileKnown.join('、') }}</span>
+      <span v-if="profilePos.length" class="pf-item">正迁移：{{ profilePos.join('、') }}</span>
+      <span v-if="profileNeg.length" class="pf-item">负迁移：{{ profileNeg.join('、') }}</span>
+      <span class="pf-item">偏好：{{ directionLabel(profile.preferred_direction) }}</span>
+    </div>
+
     <div class="diag-grid">
       <div v-for="(d, i) in items" :key="d.dimension || i" class="diag-item">
         <div class="diag-item-head">
@@ -50,8 +59,29 @@ const props = withDefaults(
     diagnosis?: any
     recommendedDirection?: string
     summary?: string
+    profile?: any
   }>(),
-  { knowledge: '', diagnosis: null, recommendedDirection: '', summary: '' },
+  { knowledge: '', diagnosis: null, recommendedDirection: '', summary: '', profile: null },
+)
+
+const profileKnown = computed<string[]>(() => {
+  const raw = props.profile?.known
+  return Array.isArray(raw) ? raw.filter((x: any) => typeof x === 'string' && x.trim()) : []
+})
+const profilePos = computed<string[]>(() => {
+  const raw = props.profile?.transfer?.positive
+  return Array.isArray(raw) ? raw.filter((x: any) => typeof x === 'string' && x.trim()) : []
+})
+const profileNeg = computed<string[]>(() => {
+  const raw = props.profile?.transfer?.negative
+  return Array.isArray(raw) ? raw.filter((x: any) => typeof x === 'string' && x.trim()) : []
+})
+const profileSource = computed(() =>
+  props.profile?.source === 'learner_knowledge'
+    ? '学习历史画像'
+    : props.profile?.source === 'conversation'
+      ? '对话画像'
+      : '一般新手先验',
 )
 
 const items = computed<any[]>(() => {
@@ -137,6 +167,24 @@ function severityLabel(sev?: string): string {
   font-size: 12px;
   color: #4b3d73;
   line-height: 1.6;
+}
+.diag-profile {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border: 1px dashed var(--ld-line);
+  border-radius: 8px;
+  background: #fcfcfd;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 11px;
+  color: #4b5563;
+  line-height: 1.5;
+}
+.pf-item {
+  white-space: normal;
+  word-break: break-word;
 }
 .diag-grid {
   display: grid;

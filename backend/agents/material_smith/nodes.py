@@ -52,9 +52,40 @@ def min_count(material_type: str) -> int:
     return MIN_COUNT.get(material_type, DEFAULT_MIN_COUNT)
 
 
-def plan_slots(graph: dict[str, Any]) -> list[dict[str, Any]]:
-    """按「子模型 × materials_required × MIN_COUNT」展开必填槽位。"""
+def _hinted_extra_types(sub: dict[str, Any], hints: list[str]) -> list[str]:
+    """根据《学习观》「制定材料」学况提示，为子模型追加针对性材料槽位。
+
+    仅在提示命中时追加，默认（无提示）调用与旧行为完全一致。
+    """
+    blob = " ".join(str(h) for h in hints if h)
+    if not blob:
+        return []
+    have = set(sub.get("materials_required") or [])
+    extra: list[str] = []
+    is_disc = sub.get("model_type") == "discriminative"
+    if is_disc and any(k in blob for k in ("对比例组", "概念混淆", "负迁移", "对比例")):
+        if "contrast" not in have and "contrast" not in extra:
+            extra.append("contrast")
+    if is_disc and any(k in blob for k in ("下层丢失", "降低例子", "下层例子", "具体情境")):
+        if "lower" not in have and "lower" not in extra:
+            extra.append("lower")
+    if any(k in blob for k in ("上层丢失", "上层材料", "先看上层")):
+        if "upper" not in have and "upper" not in extra:
+            extra.append("upper")
+    if is_disc and any(k in blob for k in ("记言待学", "验证材料", "掌握度")):
+        # verify 必填；提示命中时再加一道未见验证题，强化「学习测泛化」。
+        extra.append("verify")
+    return extra
+
+
+def plan_slots(graph: dict[str, Any], hints: list[str] | None = None) -> list[dict[str, Any]]:
+    """按「子模型 × materials_required × MIN_COUNT」展开必填槽位。
+
+    hints（学况/复诊材料提示）命中时追加针对性槽位（对比例组、降低抽象层级的下料、
+    额外验证材料等），体现「根据学况制定材料」而非千篇一律同一套材料。
+    """
     slots: list[dict[str, Any]] = []
+    hint_list = [str(h) for h in (hints or []) if h]
     for sub in graph.get("submodels") or []:
         if not isinstance(sub, dict):
             continue
@@ -75,6 +106,24 @@ def plan_slots(graph: dict[str, Any]) -> list[dict[str, Any]]:
                         "type": mtype,
                         "index": idx,
                         "material_id": f"mat_{sid}_{mtype}_{idx}",
+                    }
+                )
+        # 提示追加槽位：编号接在已有同类型槽位之后，保证 material_id 唯一
+        for extra_type in _hinted_extra_types(sub, hint_list):
+            existing_same = sum(
+                1
+                for s in slots
+                if s["submodel_id"] == sid and s["type"] == extra_type
+            )
+            base_n = max(existing_same, min_count(extra_type) if extra_type in required else 1)
+            for offset in range(1, 1 + (2 if extra_type == "verify" else 1)):
+                idx = base_n + offset
+                slots.append(
+                    {
+                        "submodel_id": sid,
+                        "type": extra_type,
+                        "index": idx,
+                        "material_id": f"mat_{sid}_{extra_type}_{idx}",
                     }
                 )
     return slots
@@ -119,6 +168,8 @@ async def _generate_slot(
     graph: dict[str, Any],
     slot: dict[str, Any],
     existing_materials: list[dict[str, Any]] | None = None,
+    hints: list[str] | None = None,
+    previous_materials: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """单槽位生成：重写 ≤MAX_REWRITES 次，仍不合法落模板兜底。"""
     errors: list[str] = []
@@ -132,6 +183,8 @@ async def _generate_slot(
                     slot,
                     issues=errors or None,
                     existing_materials=existing_materials,
+                    hints=hints,
+                    previous_materials=previous_materials,
                 ),
             },
         ]
@@ -155,6 +208,8 @@ async def _run_slots(
     slots: list[dict[str, Any]],
     *,
     existing_materials: list[dict[str, Any]] | None = None,
+    hints: list[str] | None = None,
+    previous_materials: list[dict[str, Any]] | None = None,
     concurrency: int = DEFAULT_CONCURRENCY,
 ) -> list[dict[str, Any]]:
     """槽位并行生成（Semaphore 控制并发）。"""
@@ -165,7 +220,12 @@ async def _run_slots(
     async def one(slot: dict[str, Any]) -> dict[str, Any]:
         async with sem:
             return await _generate_slot(
-                llm, graph, slot, existing_materials=existing_materials
+                llm,
+                graph,
+                slot,
+                existing_materials=existing_materials,
+                hints=hints,
+                previous_materials=previous_materials,
             )
 
     return list(await asyncio.gather(*(one(s) for s in slots)))
@@ -248,7 +308,7 @@ def template_fallback(graph: dict[str, Any], slot: dict[str, Any]) -> dict[str, 
 # ── 图节点 ──────────────────────────────────────────────────────
 
 def plan_node(state: MaterialSmithState) -> dict[str, Any]:
-    slots = plan_slots(state["graph"])
+    slots = plan_slots(state["graph"], hints=state.get("hints"))
     return {
         "slots": slots,
         "materials": [],
@@ -267,6 +327,8 @@ async def generate_explain_node(state: MaterialSmithState) -> dict[str, Any]:
         llm,
         graph,
         slots,
+        hints=state.get("hints"),
+        previous_materials=state.get("previous_materials"),
         concurrency=state.get("concurrency", DEFAULT_CONCURRENCY),
     )
     return {"materials": mats}
@@ -283,6 +345,8 @@ async def generate_verify_node(state: MaterialSmithState) -> dict[str, Any]:
         graph,
         slots,
         existing_materials=existing,
+        hints=state.get("hints"),
+        previous_materials=state.get("previous_materials"),
         concurrency=state.get("concurrency", DEFAULT_CONCURRENCY),
     )
     return {"materials": existing + mats}

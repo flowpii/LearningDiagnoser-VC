@@ -46,6 +46,40 @@ _MODEL_ID_MAP: dict[str, str] = {
     "deepseek-chat": "deepseek-chat",
 }
 
+# ── 本地确定性引擎开关 ─────────────────────────────────────────
+# 当未配置可用的大模型 Key（或显式设置 LLM_MODE=local）时，Agents 走本地
+# 确定性算法：仍按《学习观》五步循环完整执行描述→评估→制定→继承→验证，
+# 只是不访问外部模型。显式传入 llm 的测试/调用方永远优先使用传入的 llm。
+_LOCAL_MODE_VALUES = {"local", "offline", "mock", "deterministic"}
+_REMOTE_MODE_VALUES = {"llm", "remote", "online", "api"}
+_PLACEHOLDER_KEY_MARKERS = (
+    "placeholder",
+    "your-api-key",
+    "your_api_key",
+    "your-key",
+    "changeme",
+    "change-me",
+    "not-used",
+    "dummy",
+    "sk-local",
+    "sk-test",
+    "test-key",
+)
+
+
+def is_local_llm_mode(settings: Any = None) -> bool:
+    """判断当前是否应启用本地确定性引擎（不调用外部大模型）。"""
+    cfg = settings or get_settings()
+    mode = str(getattr(cfg, "llm_mode", "auto") or "auto").strip().lower()
+    if mode in _LOCAL_MODE_VALUES:
+        return True
+    if mode in _REMOTE_MODE_VALUES:
+        return False
+    key = str(getattr(cfg, "deepseek_api_key", "") or "").strip().lower()
+    if not key:
+        return True
+    return any(marker in key for marker in _PLACEHOLDER_KEY_MARKERS)
+
 
 class LLMFactory:
     """大模型工厂：全项目获取模型的唯一入口。

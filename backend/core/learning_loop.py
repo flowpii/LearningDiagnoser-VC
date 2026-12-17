@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import inspect
 from datetime import datetime, timezone
 from typing import Any
 
@@ -137,6 +138,124 @@ def _set_stage(state: dict[str, Any], stage: str) -> None:
     state["updated_at"] = _now()
 
 
+def _collect_material_hints(state: dict[str, Any]) -> list[str]:
+    """汇总学况诊断与复诊决策给出的「制定材料」针对性提示（去重保序）。"""
+    hints: list[str] = []
+    diag = state.get("diagnosis") or {}
+    replan = state.get("replan") or {}
+    for source in (
+        diag.get("material_hints") if isinstance(diag, dict) else None,
+        replan.get("material_hints") if isinstance(replan, dict) else None,
+    ):
+        for h in source or []:
+            text = str(h).strip()
+            if text and text not in hints:
+                hints.append(text)
+    return hints
+
+
+async def _call_material_smith(
+    fn: Any,
+    graph: dict[str, Any],
+    *,
+    hints: list[str],
+    previous_materials: list[dict[str, Any]],
+    diagnosis: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """兼容注入的旧签名 fake（只接收 graph），有扩展参数时一并传入。"""
+    kwargs: dict[str, Any] = {}
+    try:
+        params = inspect.signature(fn).parameters
+        accepts_var_kw = any(p.kind == p.VAR_KEYWORD for p in params.values())
+        if accepts_var_kw or "hints" in params:
+            kwargs["hints"] = hints
+        if accepts_var_kw or "previous_materials" in params:
+            kwargs["previous_materials"] = previous_materials
+        if accepts_var_kw or "diagnosis" in params:
+            kwargs["diagnosis"] = diagnosis
+    except (TypeError, ValueError):
+        kwargs = {}
+    return await fn(graph, **kwargs)
+
+
+def _build_verified_cases(
+    graph: dict[str, Any],
+    report: dict[str, Any],
+    round_no: int,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """把本轮验证过的新情况（未见情况）追加到渐构靶图下层（verified_cases）。
+
+    第 34 章：验证完新情况后，要将该情况添加到靶图的下层，并尝试更新三个表述。
+    返回 (更新后的 graph 副本, 本轮新增案例列表)。
+    """
+    existing = [c for c in (graph.get("verified_cases") or []) if isinstance(c, dict)]
+    seen = {
+        (str(c.get("submodel_id") or ""), str(c.get("question") or ""), str(c.get("answer") or ""))
+        for c in existing
+    }
+    subs = {
+        str(s.get("id")): s
+        for s in (graph.get("submodels") or [])
+        if isinstance(s, dict) and s.get("id")
+    }
+    added: list[dict[str, Any]] = []
+    for item in report.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        score = item.get("score")
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            continue  # 只积累已判分的验证情况
+        sid = str(item.get("submodel_id") or "")
+        question = str(item.get("question") or "")
+        answer = str(item.get("answer") or "")
+        key = (sid, question, answer)
+        if key in seen:
+            continue
+        sub = subs.get(sid) or {}
+        case = {
+            "submodel_id": sid,
+            "submodel_name": str(item.get("submodel_name") or sub.get("name") or sid),
+            "question": question,
+            "answer": answer,
+            "expected_answer": str(item.get("expected_answer") or ""),
+            "reasoning": str(item.get("reasoning") or ""),
+            "score": round(float(score), 4),
+            "passed": float(score) >= 0.6,
+            "kind": str(item.get("kind") or "learn"),
+            "feedback": str(item.get("feedback") or ""),
+            "round": round_no,
+        }
+        existing.append(case)
+        added.append(case)
+        seen.add(key)
+
+    # 同步各子模型的最新掌握度（仅作为展示画像，掌握情况仍以验证材料为准）
+    new_subs: list[dict[str, Any]] = []
+    for s in graph.get("submodels") or []:
+        if not isinstance(s, dict):
+            continue
+        s2 = dict(s)
+        sid = str(s.get("id") or "")
+        scores = [
+            float(c["score"])
+            for c in existing
+            if str(c.get("submodel_id") or "") == sid and isinstance(c.get("score"), (int, float))
+        ]
+        if scores:
+            s2["mastery"] = {
+                "level": round(min(1.0, sum(scores) / len(scores)), 4),
+                "evidence": [f"验证 {len(scores)} 次，均分 {round(sum(scores) / len(scores), 2)}"],
+            }
+        new_subs.append(s2)
+
+    updated = {
+        **graph,
+        "submodels": new_subs,
+        "verified_cases": existing,
+    }
+    return updated, added
+
+
 async def execute_step(
     raw_state: dict[str, Any],
     *,
@@ -235,7 +354,15 @@ async def execute_step(
         if not graph:
             _set_stage(state, "describe")
             return {"session": state, "event": {"type": "materials", "stage": "describe", "error": "缺少靶图，回到描述知识"}}
-        sm = await material_smith_fn(graph)
+        hints = _collect_material_hints(state)
+        previous_materials = list(state.get("materials") or [])
+        sm = await _call_material_smith(
+            material_smith_fn,
+            graph,
+            hints=hints,
+            previous_materials=previous_materials,
+            diagnosis=state.get("diagnosis"),
+        )
         materials = sm.get("materials") or []
         critic = await critic_fn(graph, materials)
         state["materials"] = materials
@@ -252,7 +379,8 @@ async def execute_step(
         event.update(
             {"type": "materials", "materials_count": len(materials),
              "degraded_count": sm.get("degraded_count", 0),
-             "critic_passed": bool(critic.get("passed"))}
+             "critic_passed": bool(critic.get("passed")),
+             "material_hints": hints}
         )
         return {"session": state, "event": event}
 
@@ -321,13 +449,19 @@ async def execute_step(
                 graph, materials=state.get("materials") or [], answers=answers
             )
             state["verification"] = report
+            # 验证完的新情况写入靶图下层，并更新子模型掌握度（第 34 章「靶图使用」）
+            updated_graph, added_cases = _build_verified_cases(
+                graph, report, int(state.get("round") or 1)
+            )
+            state["graph"] = updated_graph
             _set_stage(state, "replan")
             event.update(
                 {"type": "verify_graded", "stage": "replan",
                  "generalization_level": report.get("generalization_level"),
                  "passed_submodels": report.get("passed_submodels") or [],
                  "failed_submodels": report.get("failed_submodels") or [],
-                 "average_score": report.get("average_score")}
+                 "average_score": report.get("average_score"),
+                 "verified_cases_added": len(added_cases)}
             )
             return {"session": state, "event": event}
 

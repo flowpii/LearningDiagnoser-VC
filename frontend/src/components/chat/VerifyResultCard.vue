@@ -8,6 +8,9 @@
       <div class="vr-chips">
         <span class="ld-chip" :class="levelTone">{{ levelMeta.label }}</span>
         <span class="ld-chip custom">均分 {{ scorePercent(averageScore) }}</span>
+        <span v-if="verifiedCasesAdded" class="ld-chip knowledge">
+          已累加 {{ verifiedCasesAdded }} 条未见案例到下层
+        </span>
       </div>
     </div>
 
@@ -46,8 +49,15 @@ const props = withDefaults(
     verification?: any
     generalizationLevel?: string
     averageScore?: number | null
+    verifiedCasesAdded?: number
   }>(),
-  { knowledge: '', verification: null, generalizationLevel: '', averageScore: null },
+  {
+    knowledge: '',
+    verification: null,
+    generalizationLevel: '',
+    averageScore: null,
+    verifiedCasesAdded: 0,
+  },
 )
 
 const items = computed<any[]>(() =>

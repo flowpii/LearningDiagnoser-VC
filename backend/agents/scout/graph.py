@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.agents.scout.prompts import SYSTEM_PROMPT, build_user_prompt
 from backend.core.exceptions import InvalidInputError
-from backend.core.llm_factory import get_structured_llm
+from backend.core.llm_factory import get_structured_llm, is_local_llm_mode
 from backend.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -233,6 +233,128 @@ def heuristic_candidates(text: str, *, max_candidates: int = MAX_CANDIDATES) -> 
     return []
 
 
+# 信息性章节标题：按《学习观》区分「信息（记住即可）」与「知识（可建构模型）」。
+_INFO_HEADING_WORDS = (
+    "简介", "背景", "历史", "目录", "参考文献", "附录", "数据", "统计",
+    "新闻", "前言", "序言", "致谢", "大事记", "年表", "注释",
+)
+_INFO_LINE_HINTS = (
+    "据统计", "数据显示", "据报道", "发生于", "成立于", "位于", "发布于",
+)
+# 结构性标题（不是待学知识本体，也不属于信息）
+_SKIP_HEADING_WORDS = (
+    "对比例组", "验证材料", "验证题", "练习题", "练习", "习题", "思考题",
+    "总结", "小结", "作业", "测试", "答案", "参考答案", "学习目标", "导读",
+)
+
+
+def _is_information_title(title: str) -> bool:
+    return any(w in title for w in _INFO_HEADING_WORDS)
+
+
+def _is_skip_title(title: str) -> bool:
+    return any(w in title for w in _SKIP_HEADING_WORDS)
+
+
+def local_candidates(text: str, *, max_candidates: int = MAX_CANDIDATES) -> list[dict[str, Any]]:
+    """本地确定性候选抽取：章节标题 + 定义句，并区分知识/信息（不调用大模型）。
+
+    信息性章节（背景/历史/数据/参考文献等）标记为 kind=information 且默认不勾选；
+    知识性标题/定义句标记为 knowledge。正文处于信息章节内时不再抽取定义句。
+    """
+    lines = [ln.strip() for ln in str(text or "").replace("\r\n", "\n").split("\n")]
+    found: list[dict[str, Any]] = []
+    in_info = False
+
+    def _add(title: str, ln: str, *, info: bool, reason: str) -> None:
+        if not title or len(title) < 2 or len(found) >= max_candidates:
+            return
+        found.append(
+            {
+                "knowledge": title,
+                "kind": "information" if info else "knowledge",
+                "model_hint": "concept_only" if info else _guess_model_hint(title, ln),
+                "reason": reason,
+                "evidence": ln[:80],
+            }
+        )
+
+    for ln in lines:
+        if not ln or len(ln) > 120:
+            continue
+        m = _MD_HEADING_RE.match(ln)
+        if m:
+            title = _clean_name(m.group(2))
+            raw_title = str(m.group(2) or "")
+            in_info = _is_information_title(title)
+            if _is_skip_title(raw_title) or _is_skip_title(title):
+                in_info = False
+                continue
+            _add(
+                title,
+                ln,
+                info=in_info,
+                reason=(
+                    "信息性章节：按《学习观》只需记忆，不进入渐构靶图"
+                    if in_info
+                    else "材料章节标题，通常是可建构模型的待学知识"
+                ),
+            )
+            continue
+        m = _CN_HEADING_RE.match(ln)
+        if m and len(ln) <= 40:
+            title = _clean_name(ln)
+            in_info = _is_information_title(title)
+            if _is_skip_title(title):
+                in_info = False
+                continue
+            _add(
+                title,
+                ln,
+                info=in_info,
+                reason=(
+                    "信息性章节：按《学习观》只需记忆，不进入渐构靶图"
+                    if in_info
+                    else "材料章节/编号标题，提示一个待学知识"
+                ),
+            )
+            continue
+        if in_info:
+            continue
+        if any(h in ln for h in _INFO_LINE_HINTS) and len(ln) <= 60:
+            _add(
+                _clean_name(ln[:16]),
+                ln,
+                info=True,
+                reason="信息性陈述（事实/数据），只需记忆",
+            )
+            continue
+        for pat in _DEF_PATTERNS:
+            dm = pat.match(ln)
+            if not dm:
+                continue
+            name = _clean_name(dm.group(2) if pat is _DEF_PATTERNS[1] else dm.group(1))
+            _add(name, ln, info=False, reason="材料中的定义/规律句式，可按模型形式表达")
+            break
+
+    if not any(item["kind"] == "knowledge" for item in found):
+        # 最后兜底：用首个非空短句/前 16 字作为知识候选（可修改）
+        for ln in lines:
+            if len(ln) >= 4:
+                found.append(
+                    {
+                        "knowledge": _clean_name(ln[:16]),
+                        "kind": "knowledge",
+                        "model_hint": _guess_model_hint(_clean_name(ln[:16]), ln),
+                        "reason": "材料核心主题（本地规则抽取，可修改）",
+                        "evidence": ln[:80],
+                    }
+                )
+                break
+
+    return _normalize_candidates(found, max_candidates=max_candidates, source="local")
+
+
 async def _llm_candidates(
     material: dict[str, Any], llm: Any, max_candidates: int
 ) -> tuple[list[dict[str, Any]], list[str]]:
@@ -294,6 +416,23 @@ async def extract_candidates(
     text = str(material.get("text") or "").strip()
     if len(text) < MIN_MATERIAL_CHARS:
         raise InvalidInputError("材料正文太短，无法分析待学知识", agent_type="scout")
+
+    # 本地确定性模式：不访问外部大模型，仍区分知识/信息并给出候选。
+    if llm is None and is_local_llm_mode():
+        candidates = local_candidates(text, max_candidates=max_candidates)
+        if not candidates:
+            raise InvalidInputError(
+                "未能从材料中识别出待学知识，请粘贴更完整的正文或换个标题重试",
+                agent_type="scout",
+            )
+        return {
+            "candidates": candidates,
+            "count": len(candidates),
+            "status": "ok",
+            "warnings": [],
+            "material_title": str(material.get("title") or ""),
+            "source": "local",
+        }
 
     status = "ok"
     warnings: list[str] = []

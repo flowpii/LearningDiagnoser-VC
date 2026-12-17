@@ -109,6 +109,7 @@
                     :diagnosis="c.data.diagnosis"
                     :recommended-direction="c.data.recommended_direction"
                     :summary="c.data.summary"
+                    :profile="c.data.profile"
                   />
                   <MaterialsCard
                     v-else-if="c.type === 'materials'"
@@ -117,6 +118,7 @@
                     :critic="c.data.critic"
                     :graph="c.data.graph"
                     :degraded-count="c.data.degraded_count"
+                    :hints="c.data.material_hints || []"
                   />
                   <CoachStageCard
                     v-else-if="c.type === 'coach'"
@@ -139,6 +141,7 @@
                     :verification="c.data.verification"
                     :generalization-level="c.data.generalization_level"
                     :average-score="c.data.average_score"
+                    :verified-cases-added="c.data.verified_cases_added || 0"
                   />
                   <ReplanCard
                     v-else-if="c.type === 'replan'"
@@ -256,7 +259,7 @@
               </button>
             </div>
             <span class="mode-hint">
-              支持 md / pdf / txt 上传或粘贴教材、书籍片段；先区分知识/信息，再对话确认要构建哪些知识
+              支持 md / pdf / txt / docx / epub 上传或粘贴教材、书籍片段；先区分知识/信息，再对话确认要构建哪些知识
             </span>
           </div>
 
@@ -286,7 +289,7 @@
                 <input
                   ref="fileInput"
                   type="file"
-                  accept=".md,.markdown,.txt,.pdf"
+                  accept=".md,.markdown,.txt,.pdf,.docx,.epub"
                   hidden
                   @change="onFileChange"
                 />
@@ -298,7 +301,7 @@
                 </template>
                 <template v-else>
                   <span class="drop-plus">＋</span>
-                  <span>点击选择或拖拽文件到这里（.md / .pdf / .txt）</span>
+                  <span>点击选择或拖拽文件到这里（.md / .pdf / .txt / .docx / .epub）</span>
                 </template>
               </div>
               <div class="paste-row">
