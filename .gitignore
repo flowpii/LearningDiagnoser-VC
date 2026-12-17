@@ -20,7 +20,19 @@ dist/
 !.env.example
 
 # 本地参考资料，不入库
-# Instruction/references/
+references/EduAgent课件(md版)/
+references/LearningDiagnoser-v0.md
+references/LearningDiagnoser-v1.md
+references/LearningDiagnoser-v2.md
+references/LearningDiagnoser-v3.md
+references/LearningDiagnoser-v4.md
+references/LearningDiagnoser-v5.md
+references/LearningDiagnoser-v6.md
+references/LearningDiagnoser-v7.md
+references/历史对话01-系统设计.md
+references/历史对话02-Pycharm-Qoder.md
+references/学诊 LearningDiagnoser：基于《学习观》的多智能体学习诊断系统.md
+
 
 # 前端依赖与构建产物
 node_modules/
