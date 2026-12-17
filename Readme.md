@@ -3,7 +3,7 @@
 
 > **设计依据**：《学习观：从感觉懂了到真正学会》第 34 章「渐构靶图」。
 > **定位**：《学习观》把「学习方法」界定为一种分析诊断法——「渐构理论」不是一套固定仪式，而是一种「学习诊断学」；本文按这一学习诊断观，把第 34 章的五步循环、渐构靶图与专业概念，落成一套可运行、可验证、可迭代的 AI 学诊助手系统。
-> **基线**：重建后的工程（`backend/` + `frontend/`），`pytest -q` 258 passed，`npm run build`（含 `vue-tsc --noEmit`）通过，前后端联调 7 项检查全 PASS，Playwright E2E 4 条全绿；阶段 I 的命名收敛、学诊工作台三卡、知识渐构三区布局与「AI 诊学助手 → 知识渐构」通路已同步。
+> **基线**：重建后的工程（`backend/` + `frontend/`），`pytest` 共 292 条（离线用例全部通过，含新增材料解析 / Scout / 对话循环 34 条；DB 相关用例保持原基线），`npm run build`（含 `vue-tsc --noEmit`）通过，Playwright E2E 6 条全绿（原 4 条 + 新增对话式链路 2 条）；阶段 I 的命名收敛、学诊工作台三卡、知识渐构三区布局与「AI 诊学助手 → 知识渐构」通路已同步；功能 1「材料接入 → 对话确定待学知识 → 生成学习材料 → 对话式五步循环」已落成（Scout + chat_flow + 对话工作台重做 + 学观主题）。
 > **术语约定**：正文概念定义严格采用《学习观》原词；系统里不可省略的英文枚举、字段名与接口名单独以行内代码标出，不替代原书术语。
 > **与旧稿关系**：`docs/AI学诊助手设计方案.md` 为 M0 阶段的契约稿（历史归档）；本文按重建后的系统重写，架构与现状以本文与根 `Readme` 为准。
 
@@ -74,6 +74,25 @@
 | 复诊回环 | 获得验证反馈后回到「评估学况」重新循环直至泛化能力达标 | Replanner（失败类型归类 + 条件回环决策） |
 | 渐构靶图工具 | 记录学习状态、提示下一步；要素/结构/横纵扩展/使用方式 | 靶图 JSON 契约、前端靶图/结果展示、Coach 阶段卡片 |
 
+### 1.5 功能 1：从输入材料到待学知识，再到学习材料（对话式）
+
+《学习观》第 34 章「描述知识」：如果学习者不清楚要学习哪些知识，只是拿到一份学习材料，就要先阅读材料，分析其中所包含的所有待学知识。系统把这一步落成 AI 诊学助手的对话式入口：
+
+```
+上传 md/pdf/txt 或粘贴教材/书籍文本
+        ↓ Scout：知识 / 信息判别 + 判别模型 / 联结模型预判
+候选待学知识卡片（勾选 / 对话微调：只学第 1、3 个、再加上 xxx、取消）
+        ↓ 确认：进入五步循环（以模型为单位）
+描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型 → 复诊回环
+        ↓ 仍留在同一对话里，以卡片推进；也可一键在「知识渐构」打开完整画布
+```
+
+- **材料接入**：`md / pdf / txt` 上传与粘贴文本统一解析为 `{title, kind, chars, sections, text, preview, warnings}`（超长材料截取前 30000 字并提示）；PDF 用 PyMuPDF 提取文本（扫描件给出提示）。
+- **知识 / 信息判别**：Scout 按《学习观》区分「知识」（可建构可泛化模型）与「信息」（走记忆流程），对知识预判 `concept_only`（判别模型）/ `relation_with_context`（判别 + 联结），并附原文摘句与理由；提示词硬约束候选必须贴合材料原文术语（保留原文限定语，禁止截断/改名/泛化/外推），规范化层再做零 Token 的原文术语锚定校验（如把「一元一次方程」截成「次方程」会被剔除并提示）；模型不可用或为空时用启发式规则兜底，不阻断对话。
+- **对话确认**：候选卡片默认只勾选「知识」项；用户可勾选后点「确认并生成学习材料」，也可直接回复「只学第 1、3 个」「再加上 xxx」「取消」，规则优先（零 Token）再交结构化 LLM 理解。
+- **逐个模型推进**：确认后按队列逐个待学知识调用同一套 `learning_loop` 状态机与既有 Agent（Architect / MaterialSmith / Critic / Diagnostician / Intake / Coach / Examiner / Replanner），对话内按边界停住等用户参与（继承模型每段推进、验证题作答），复诊失败自动回到评估学况 / 描述知识重新循环；学习会话同时写入 `learning_sessions`，可在「知识渐构 / 工作台 / 知识档案」断点续学。
+- **前端呈现**：AI 诊学助手重做为双栏对话工作台——左栏消息流按阶段弹出卡片（待学知识确认、渐构靶图上下层、七项诊断、渐构段落色标材料包、Coach 五阶段、未见验证题 / 判分、复诊失败归类），右栏常驻「学习链路」侧栏（五步 stepper、材料摘要与章节、待学知识队列与已完成泛化程度、渐构段落色标图例）；回复框分「对话 / 导入材料」双模式（拖拽上传、粘贴文本）。
+
 ---
 
 ## 2. 系统总览
@@ -135,22 +154,22 @@
 | 工具协议 | MCP 1.26（FastMCP） | 两个 Server 挂到主进程 `/mcp/graphs/mcp`、`/mcp/rules/mcp` |
 | 可观测性 | Langfuse 5.3（OTEL 风格） | 配置开关驱动；未启用全部 Noop |
 | 前端 | Vue 3.5 + Vite 5 + Element Plus 2.8 + Pinia 2.2 + Router 4.4 + Axios 1.7 | 复用课件 09 章架构并学诊化 |
-| 测试 | pytest 8 + pytest-asyncio + Playwright（`vue-tsc` 类型门禁） | pytest 258 passed（Fake LLM 离线）；Playwright E2E 4 passed（LLM 重接口 route 拦截） |
+| 测试 | pytest 8 + pytest-asyncio + Playwright（`vue-tsc` 类型门禁） | pytest 292 条（Fake LLM 离线）；Playwright E2E 6 passed（LLM 重接口 route 拦截） |
 
 ### 2.3 目录地图（重建后）
 
 ```
 backend/
   main.py  config.py  dependencies.py
-  api/router.py  api/v1/{auth,unified_chat,pipeline,learning}.py
-  core/{knowledge,llm_factory,retry,orchestrator,memory,observability,learning_loop,security,logger,exceptions}.py
-  agents/{architect,material_smith,critic,intake,diagnostician,coach,examiner,replanner,chat_memory}/
+  api/router.py  api/v1/{auth,unified_chat,chat_flow_api,pipeline,learning}.py
+  core/{knowledge,llm_factory,retry,orchestrator,memory,observability,learning_loop,chat_flow,material_parser,security,logger,exceptions}.py
+  agents/{architect,material_smith,critic,intake,diagnostician,coach,examiner,replanner,scout,chat_memory}/
   rules/{issue,material,target_graph_rules,material_rules}.py
   db/{migrations,pipeline_store,chat_store,learning_store,seed}.py
   mcp/{graph_search_server,rule_check_server,client}.py
 frontend/  # 见第 6.2 节
 scripts/{init_db.sql,seed_data.py,verify_frontend.py}
-tests/    # 34 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/阶段 H 整改/前端联调
+tests/    # 37 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/阶段 H 整改/前端联调/材料解析与对话式链路
 ```
 
 ---
@@ -169,8 +188,10 @@ tests/    # 34 个测试文件，覆盖规则/Agent/编排/SSE/MCP/可观测/阶
 | **Coach 学习执行** | 继承模型 | 按模型编排五阶段会话：定向 → 示范 → 练习 → 变式 → 反馈 | 材料集（+方向/诊断）→ 阶段化会话 | 纯状态机 organize → schedule → step/advance + `CoachSession` | 不调用 LLM；方向缺省取诊断建议或 `bottom_up` |
 | **Examiner 验证** | 验证模型 | 未见情境题、区分记忆与学习（重现已见 vs 泛化未见）、规则判分 + LLM 评分、泛化度分级 | 靶图 +（材料/答案）→ `VerificationReport` | generate → grade → summarize | 出题失败返回未验证 `pending` 报告（不把未验证当学会） |
 | **Replanner 复诊** | 验证后回到评估学况 | 失败类型归类（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重）→ 改材料或重拆靶图 | 验证报告 +（诊断/失败历史）→ `ReplanAction` | classify → decide | LLM 失败按规则归类（默认记言待学）后走同一 decide |
-| 意图路由（支撑） | 统一入口 | 先判断知识/信息，再判断用户需求走 full_pipeline / build_graph / materials / review / info / clarify；社交/元场景前置拦截零 Token | 用户消息 + 会话历史 → 路由决策 | 规则前置拦截 + 结构化 LLM | 异常一律降级 `full_pipeline` |
+| 意图路由（支撑） | 统一入口 | 先判断知识/信息，再判断用户需求走 full_pipeline / build_graph / extract_knowledge / materials / review / info / clarify；社交/元场景前置拦截零 Token | 用户消息 + 会话历史 → 路由决策 | 规则前置拦截 + 结构化 LLM | 异常一律降级 `full_pipeline` |
 | 对话记忆（支撑） | 多轮上下文 | 会话摘要、轮次、最近意图；Checkpointer + 数据库消息 | 每轮对话 → 摘要/历史 | `chat_memory` 图 + `chat_store` | 记忆失败不阻断 SSE 流 |
+| **Scout 材料分析**（支撑） | 描述知识（前置） | 阅读输入材料（md/pdf/txt/粘贴），区分知识/信息并预判判别模型/联结模型，候选须贴合原文术语，给出原文摘句 | 学习材料 → 待学知识候选（`kind ∈ {knowledge, information}`、`model_hint`、`reason`、`evidence`） | 结构化 LLM + 原文术语锚定校验（零 Token）+ 启发式兜底 | LLM 失败/为空回落标题定义句启发式；剔除非独立术语片段（如「次方程」）并写入 warnings |
+| **对话式学习链路**（支撑） | 五步循环对话编排 | 维护会话 `flow_state`（材料 / 候选 / 勾选 / 知识队列），解析自然语言选择（确认/只学第 N 个/再加上/取消），按边界推进 `learning_loop` 并落库 | 材料/动作 → SSE 事件流（节点卡片 + 会话快照） | `chat_flow` 纯逻辑 + `chat_flow_api` 编排 + `chat_sessions.flow_state` | 持久化失败不阻断流；边界模型未就绪时提示重试 |
 
 > 注：Agent 名册中的失败类型「记言待学」在代码枚举键为 `rote_memory`，展示文案统一采用《学习观》原词「记言待学」。
 
@@ -427,17 +448,35 @@ fully_valid = 靶图 status == "ok"
 
 ### 6.1 统一入口（`/api/v1/chat/stream`，SSE）
 
+#### 6.1.1 对话式学习链路（功能 1，优先于 LLM 路由）
+
+请求体 `{session_id, message, action?, payload?}`：`action` 为前端卡片的结构化动作（`ingest_material` / `extract_knowledge` / `confirm_knowledge` / `advance_inherit` / `submit_answers` / `continue_learning` / `reset_flow`）；无 `action` 时按以下规则进入对话链路，否则回落原 LLM 意图路由：
+
+| 分支 | 触发 | 产出事件 |
+| :-- | :-- | :-- |
+| 材料分析 | `action=ingest_material/extract_knowledge`；或普通消息长度 ≥240 字（直接粘贴教材正文） | `routing_decision(extract_knowledge)` → `material` → `progress` → `token`（候选叙事）→ `knowledge_candidates` → `actions` → `flow_snapshot` |
+| 确认开始 | `action=confirm_knowledge`（可带 `selected` / `custom`）；或候选阶段自然语言「确认 / 开始 / 全部」 | `routing_decision(learning_flow)` → `queue` → `progress` × N → `flow_event` × N → `card`（graph / diagnosis / materials / coach…）→ `flow_snapshot` |
+| 对话微调选择 | 候选阶段自然语言「只学第 N 个」「再加上 xxx」「取消」 | `token` + `knowledge_candidates(status=update)` + `actions` |
+| 学习推进 | `action=advance_inherit` / `submit_answers` / `continue_learning`；或学习阶段自然语言「下一步 / 继续」 | `flow_event` + 对应卡片（coach / verify / verify_result / replan / knowledge_done / flow_complete / flow_error）+ `flow_snapshot` |
+
+- **边界停顿**：`iter_flow` 自动连续推进刻画到边界：`inherit`（展示当前 Coach 阶段卡，等用户点「完成本段，推进下一段」）、`verify`（出新情境题，等用户作答）、`done`（泛化达标，接下一个待学知识或结束）、`error`（拆图失败，提示重试）。验证失败后自动 `verify_graded → replan → evaluate → materials → inherit` 进入下一轮（必要时 `rebuild_target_graph → describe`）。
+- **会话状态**：材料、候选、勾选、知识队列与已完成记录存入 `chat_sessions.flow_state`（JSONB，迁移幂等新增）；每个待学知识的五步循环状态存入 `learning_sessions`（`SESSION_ID = 前缀-k序号-随机`），可随时在 `/learning?session=...` 继续。
+- **新 SSE 事件**：`material`、`knowledge_candidates`、`flow_event`、`flow_boundary`、`flow_active`、`queue`、`card`（`card_type ∈ {graph, diagnosis, materials, coach, verify, verify_result, replan, knowledge_done, flow_complete, flow_error}`）、`actions`、`flow_snapshot`；原有 `routing_decision / pipeline_plan / progress / result / guidance / token / history / error / done` 不变。
+
+#### 6.1.2 通用路径（保留）
+
 1. **前置拦截（零 Token）**：五类社交/元场景整句精确匹配返回模板——问候、感谢、道别、身份询问、功能询问；命中直接推 `token` + `done`（并记录对话历史）。
 2. **多轮记忆**：同 session 有历史时先推 `history` 事件（`turn_count/summary/recent`）；数据库 `chat_sessions/chat_messages` 落库 + Checkpointer 会话记忆图双写；`_record_turn` 失败不阻断 SSE 流。
-3. **LLM 意图路由**：带历史摘要与最近 4 条对话，先判断内容属于「知识」还是「信息」（《学习观》：学习针对知识、记忆针对信息），再输出 `full_pipeline / build_graph / materials / review / info / clarify`；异常或非法 label 降级 `full_pipeline`。
+3. **LLM 意图路由**：带历史摘要与最近 4 条对话，先判断内容属于「知识」还是「信息」（《学习观》：学习针对知识、记忆针对信息），再输出 `full_pipeline / build_graph / extract_knowledge / materials / review / info / clarify`；异常或非法 label 降级 `full_pipeline`。
 4. **分发**：
    - `full_pipeline`：`pipeline_plan`（三步计划）→ `progress`（architect/material_smith/critic）→ `result`（含 `fully_valid/run_id` 等，落库并顺手同步进知识结构库）→ `done`；知识点先经 `extract_knowledge` 清洗。
    - `build_graph`：`progress(architect)` → `result`（只跑 Architect，同样清洗知识点）。
+   - `extract_knowledge`：进入「材料分析」分支（分析后停在待确认候选，不自动开始）。
    - `materials / review`：`guidance`（引导到 `/api/v1/pipeline/run`）。
    - `info`：`guidance`——该内容是「信息」而非「知识」，信息适合走记忆流程（记住即可），不适用渐构靶图与泛化验证。
    - `clarify`：`guidance` 追问。
 
-SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`、`guidance`、`token`、`history`、`error`、`done`；Coach 流为 `session`、`stage`、`done`。
+SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`、`guidance`、`token`、`history`、`error`、`done`（以上通用）+ 对话链路事件（见 6.1.1）；Coach 流为 `session`、`stage`、`done`。
 
 ### 6.2 REST 接口总表
 
@@ -446,7 +485,9 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | 认证 | `POST /api/v1/auth/register` | 否 | 注册 learner（用户名/邮箱唯一校验） |
 | 认证 | `POST /api/v1/auth/login` | 否 | 签发 JWT（access_token/role/user_id） |
 | 认证 | `GET /api/v1/auth/me` | 是 | 当前用户与租户信息 |
-| 统一入口 | `POST /api/v1/chat/stream` | 是 | 统一 AI 助手 SSE 流式对话 |
+| 统一入口 | `POST /api/v1/chat/stream` | 是 | 统一 AI 助手 SSE 流式对话（含结构化 `action/payload` 对话式学习链路） |
+| 统一入口 | `POST /api/v1/chat/materials/upload` | 是 | 上传学习材料（.md/.pdf/.txt，multipart）→ 解析并写入会话 `flow_state`，返回材料摘要 |
+| 统一入口 | `GET /api/v1/chat/flow/{session_id}` | 是 | 恢复对话式学习链路状态（快照 / 材料 / 候选 / 待推进边界卡片） |
 | 统一入口 | `GET /api/v1/chat/history/{session_id}` | 是 | 会话摘要/轮数/消息列表 |
 | 全链路 | `POST /api/v1/pipeline/run` | 是 | 一次跑 Architect→MaterialSmith→Critic 并落库（同步知识结构） |
 | 全链路 | `POST /api/v1/pipeline/stream` | 是 | 同链路 SSE（progress → result → done，可取消；教师/调试视图） |
@@ -479,7 +520,7 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `/login` | 登录 | `LoginView.vue` | 否 | 登录认证并按角色落地 | 居中登录卡（表单 + 回车提交，错误展示 `detail`） |
 | `/dashboard` | 学诊工作台 | `DashboardView.vue` | 仅登录 | 登录落地调度台：恢复当前进行中学习 + 三选一 | 顶部恢复横幅（当前会话 + 继续当前学习）+ 三张功能卡：AI 诊学助手（开新对话）/ 继续学习（`GET /sessions` 未完成列表，一键 `GET /sessions/{id}` 恢复）/ 知识档案；无其他入口/表单 |
-| `/chat` | AI 诊学助手 | `views/chat/UnifiedChatView.vue` | 仅登录 | 「判断你要学什么、带你该去的地方」：知识/信息判别、意图路由、全链路产料并交接学习 | 页头 + 工具栏 + SSE 消息流 + 输入区；`label=info` 走「这是信息，走记忆流程」引导卡片（不渲染靶图/计划/结果）；全链路结果卡「开始学习」仅 `fully_valid=true && target_graph_id` 高亮可点，`POST /sessions/start` 后进入 `/learning`；聊天流统一经 `JianggouList`→`JianggouParagraph` 渲染（渐构段落 + markdown-it 普通 Markdown）；工具栏带表 34-2 偶数示例 |
+| `/chat` | AI 诊学助手 | `views/chat/UnifiedChatView.vue` | 仅登录 | 「判断你要学什么、带你该去的地方」：材料导入→待学知识确认→对话式五步循环，兼容知识/信息判别与旧全链路 | 双栏工作台：左栏页头 + 消息流（渐构段落 + 卡片：候选知识/靶图/七项诊断/材料包/Coach/验证题/判分/复诊/达标）+ 底部「对话 / 导入材料」双模式输入区；右栏 `ChatSidePanel` 常驻（五步 stepper、材料摘要/章节、待学知识队列、渐构段落色标图例、在知识渐构打开）；`label=info` 仍走「这是信息，走记忆流程」引导卡片；旧全链路结果卡保留 `.result-actions`「开始学习」通路 |
 | `/learning` | 知识渐构 | `views/learning/LearningSessionView.vue` | 仅登录 | 唯一学习执行场：按子模型推进五步循环 | 三区：顶栏 `LearningTopBar`（子模型进度 `sm1→sm2…` + 五循环 `describe→evaluate→materials→inherit→verify→replan` + 当前子模型/Coach 阶段）；左主区 60% `StepActionCard` 只渲染当前步骤唯一操作卡（已完成 Coach 阶段折叠为卡内时间线）；右栏 40% `RightTabsPanel` 三 Tab（默认靶图画布 / 材料包按子模型分组 + 渐构段落色标 / 循环时间线 + 逐事件流，后二者 lazy）；无会话列表与新建表单，无 session 仅显示引导主卡 |
 | `/knowledge` | 知识档案 | `views/knowledge/KnowledgeStructureView.vue` | 仅登录 | 跨会话档案 + 断点续学入口 | 工具条 + 知识卡（子模型 mastery、系统初稿/学习者表述、验证历史）；「继续学习」有未完成 session → `GET /sessions/{id}` 恢复游标跳转，否则 `POST /sessions/start` |
 | `/pipeline` | 调试视图 | `views/pipeline/PipelineDebugView.vue` | `teacher/admin` | 教师/调试：全链路 SSE 进度、取消、结果详情与历史 | 表单/进度 + 结果详情 + 历史运行表（侧栏归入「教师 / 调试」分组） |
@@ -498,6 +539,7 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 - **靶图可嵌入画布 `TargetGraphCanvas.vue`**：props 传 `graph/knowledge/session/materials`（emit `saved/select`）；上层=概念+映射规律、下层=常量+具体推测、横向扩展走 `mediators` 链；系统初稿（灰底只读）与学习者表述（可编辑）分层，编辑后 `PUT /api/v1/learning/knowledge-structure/formulation` 保存成功就地更新；子模型 mastery 角标；阶段横幅直接读 session state（`evaluate/materials/inherit/verify/replan`）。
 - **会话逐事件增量**：`POST /sessions/{id}/step` 每步事件到达即插入事件流（位于右栏「循环时间线」Tab，懒加载不占主区）；事件 `lines` 经 `plainParagraphs` 逐行交由 `JianggouParagraph`（markdown-it）渲染；verify 答题判分后 `replan` 的失败类型用《学习观》原词（记言待学/下层丢失/上层丢失/下上错配/判联错配/编码繁重）；`rematerialize/rebuild_graph` 转场在事件流与循环时间线可见标注「回到评估学况/回到描述知识」；继承阶段按 Coach 当前阶段（定向/示范/练习/变式/反馈之一）只渲染一张操作卡，已完成阶段折叠为卡内时间线。
 - **渐构段落一等公民与统一渲染管线**：`utils/jianggou.ts` 解析 `#d` 蓝上层规述 / `#e` 红下层例述 / `#t` 黄迁移 / `#v` 紫验证 / `#c` 灰自定义，并提供普通段落 `plainParagraph/plainParagraphs`；`JianggouParagraph.vue` 按色上色、段落名作折叠标题、长例默认折叠，作为唯一 Markdown 出口（聊天流、材料浏览、事件流均经它渲染）；`utils/markdown.ts` 采用 EduAgent 09-01 同款 **markdown-it + highlight.js**（`html:false`、`linkify:true`、`breaks:true`，注册 bash/css/javascript/json/python/sql/typescript/xml 常用语言高亮），支持段落/列表/引用/行内代码/代码块。
+- **AI 诊学助手对话工作台（功能 1）**：`views/chat/UnifiedChatView.vue` 与 `components/chat/*`（`ChatSidePanel`、`KnowledgeCandidatesCard`、`GraphCard`（靶图上下层：上层概念+映射规律/依赖，下层常量+具体推测）、`DiagnosisCard`（七项诊断）、`MaterialsCard`（按子模型分组的渐构段落色标材料包）、`CoachStageCard`（定向/示范/练习/变式/反馈五阶段与方向编排）、`VerifyCard`/`VerifyResultCard`（未见情况题与泛化程度）、`ReplanCard`（《学习观》原词失败归类与回环转场））；`utils/xuexi.ts` 集中维护五步循环/七项诊断/失败类型/泛化程度文案；`api/chat.ts` 支持 `action/payload` 与 `uploadMaterial/getChatFlow`；`styles/theme.css` 定义全站设计令牌与学习观材料色标，AppLayout / 登录 / 学诊工作台 / 知识档案同步换肤（保留既有侧栏命名与工作台三卡等 E2E 不变量）。
 - **断点续学 store**：Pinia `useAuthStore` 管理 token/userId/role；`stores/learning.ts` 管理 `activeSessionId` 缓存与 `failureHistory`（localStorage 持久化；step 成功后增量回写，并随下一次 step 请求发送；后端 `SessionStepRequest.failure_history` 增量并入会话状态）；工作台与知识档案的恢复入口均写回该 store。
 - **代理与 SSE**：`vite.config.ts` dev 端口 3000，`/api` 代理到 `http://localhost:8000`；Axios `baseURL=/api/v1`，请求拦截器注入 Bearer，401 清 token 跳 `/login`；路由守卫未登录跳 `/login?redirect=...`；`api/sse.ts` 用 `fetch + ReadableStream` 逐行解析 `data:{...}`，直连 `VITE_API_BASE_URL`（默认 `http://localhost:8000`），支持 `AbortController` 取消。
 - **构建与工程门槛**：`vite.config.ts` 用 `manualChunks` 拆分 `vendor-element-plus` / `vendor-vue` / `vendor`（主入口 `index` 约 5.96 kB / gzip 2.55 kB，`vendor` gzip 135.06 kB，`vendor-element-plus` gzip 256.46 kB，主包低于 700 KB gzip 目标）；`npm run build` 接入 `vue-tsc --noEmit`；Playwright 4 条 E2E（`frontend/e2e/flows.spec.ts`）覆盖 ① 登录→工作台恢复→五步循环→复诊回环 ② AI 诊学助手 SSE→info 引导卡片（含 markdown-it 加粗/行内代码/代码块高亮断言） ③ 知识档案→断点续学 ④ AI 诊学助手全链路→开始学习→知识渐构；断言侧栏命名集合精确为四页名且无「学习会话」、工作台仅恢复横幅+三卡、知识渐构三区结构（顶栏六阶段/当前子模型、左主区单卡、右栏三 Tab 默认靶图且可见 pane 仅 1 个）、事件流经 `JianggouParagraph` 渲染；LLM 重接口由 `page.route` 返回确定性响应，登录与页面交互真实走前端。
@@ -515,13 +557,13 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 | `target_graphs` | 渐构靶图（Architect 产物） | `knowledge/knowledge_class/status(draft|confirmed|retired)/version/graph(JSONB)/rule_issues(JSONB)` |
 | `material_sets` | 材料集（MaterialSmith + Critic 产物） | `target_graph_id/materials(JSONB)/critic_report(JSONB)/slot_count/degraded_count/fully_valid` |
 | `pipeline_runs` | 全链路运行记录 | `knowledge/target_graph_id/material_set_id/status(running|succeeded|failed|degraded)/fully_valid/duration_ms/error` |
-| `chat_sessions` | 对话会话摘要 | `thread_id(user_{uid}_session_{sid}) 唯一/summary/turn_count/last_label` |
+| `chat_sessions` | 对话会话摘要 + 对话式学习链路状态 | `thread_id(user_{uid}_session_{sid}) 唯一/summary/turn_count/last_label/flow_state(JSONB：材料/候选待学知识/勾选/知识队列/已完成)` |
 | `chat_messages` | 对话消息 | `thread_id/role(user|assistant)/content/label/metadata` |
 | `learner_knowledge` | 知识结构库（跨会话） | `tenant_id/user_id/knowledge/submodel_id 唯一/knowledge_kind/mastery_level/mastery_evidence/formulations{system_draft,learner}/source_graph/history` |
 | `learning_sessions` | 学习会话（断点续学） | `tenant_id/user_id/session_id 唯一/knowledge/knowledge_kind/stage/phase/current_submodel_id/cursor/round_no/state(JSONB)` |
 
 - 三大约定：UUID 主键、`tenant_id` 多租户隔离、`created_at/updated_at` 时间戳（触发器自动刷新）。
-- `run_migrations()` 启动时幂等补丁 12 条（只增不删，含 H3 两张新表）；全新建库由 `scripts/init_db.sql` 在 docker 首次启动执行；`seed_data.py` 幂等灌入测试账号 learner/teacher/admin。
+- `run_migrations()` 启动时幂等补丁 13 条（只增不删，含 H3 两张新表与 `chat_sessions.flow_state`）；全新建库由 `scripts/init_db.sql` 在 docker 首次启动执行；`seed_data.py` 幂等灌入测试账号 learner/teacher/admin。
 
 ### 7.2 docker-compose 与端口
 
@@ -555,9 +597,10 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
 
 ## 8. 质量保障与验证
 
-- **自动化测试**：`pytest -q` → **258 passed**（阶段 F 基线 180 + 阶段 G 22 + 阶段 H 54 + 阶段 I 2）。
+- **自动化测试**：`pytest --collect-only` → **292 条**（阶段 F 基线 180 + 阶段 G 22 + 阶段 H 54 + 阶段 I 2 + 功能 1 对话式链路 34：`test_material_parser.py` 8 + `test_scout.py` 11 + `test_chat_flow.py` 15）。
   - 规则层：`test_rules.py`（R0–R7 与材料规则样例，含 M2b/数量下限）。
   - Agent 层：`test_architect.py`（14）、`test_material_smith.py`、`test_critic.py`、`test_intake.py`（8）、`test_diagnostician.py`（8）、`test_coach.py`（9）、`test_examiner.py`（9）、`test_replanner.py`（10），全部以注入 Fake LLM 离线运行。
+  - 功能 1 对话式链路：`test_material_parser.py`（md/txt/pdf 解析、标题切分、截断与超限异常）、`test_scout.py`（候选抽取/知识信息区分/模型类型兜底/去重限量，原文锚定提示词约束、截断片段候选剔除与 warning、独立术语/概括名不误杀、中文数字术语名不被清洗剥除、全部片段时回落启发式）、`test_chat_flow.py`（flow_state 归一、材料接入、候选选择、自然语言选择规则、队列推进、`iter_flow` 边界与复诊回环、上传与 SSE 接口）。
   - 核心与基础：`test_knowledge.py`（15）、`test_orchestrator.py`、`test_retry.py`、`test_llm_factory.py`、`test_memory.py`、`test_observability.py`、`test_config.py`、`test_logger.py`、`test_exceptions.py`、`test_db.py`、`test_chat_memory.py`、`test_chat_store.py`。
   - 接口与集成：`test_api.py`、`test_auth.py`、`test_integration_chat.py`、`test_unified_chat_history.py`、`test_unified_chat_route.py`、`test_unified_chat_stream.py`、`test_mcp_tools.py`、`test_mcp_integration.py`。
   - 阶段 H 审核整改：`test_h1_knowledge_info.py`（4）、`test_h2_verify_materials.py`（4）、`test_h3_knowledge_structure.py`（16）、`test_h4_learning_loop.py`（29）、`test_h5_pipeline_stream.py`（3）。
@@ -581,6 +624,10 @@ SSE 事件清单：`routing_decision`、`pipeline_plan`、`progress`、`result`�
   - 步 4 通路：`/chat` 全链路结果卡「开始学习」仅 `fully_valid=true && target_graph_id` 可点，`POST /sessions/start` 复用产物建会话并进入 `/learning`；`label=info` 引导卡保持；
   - 步 5 文档同步与 E2E 断言：Readme 阶段 I 总览 + 本表同步，E2E 补全侧栏命名集合、工作台三卡、三区结构与无旧页面名断言；
   - 验收基线：`pytest -q` → **258 passed**；`npm run build` 通过；`npx playwright test` → **4 passed**。
+- **功能 1 验证（材料导入 → 对话确定待学知识 → 学习材料 → 对话式五步循环）**：
+  - 后端离线用例子集全过：`test_material_parser.py`（8）、`test_scout.py`（11）、`test_chat_flow.py`（15）、`test_h4_learning_loop.py`（29）、`test_unified_chat_route.py`；`pytest --collect-only` 共 292 条；
+  - `npm run build`（`vue-tsc --noEmit && vite build`）通过；`npx playwright test` → **6 passed**（原 4 条 `flows.spec.ts` 全绿 + 新增 2 条 `chat_flow.spec.ts`：粘贴材料 → 候选卡勾选确认 → 知识渐构/诊断/材料/教练卡 → 提交验证 → 复诊；md 文件上传 → 候选确认 → 对话式循环）；
+  - 前端重做：学观主题变量（`styles/theme.css`）、AI 诊学助手双栏工作台（左对话流 + 右五步 stepper/材料/待学队列/色标图例）、对话/导入材料双模式、九类卡片组件、快捷动作与断点恢复。
 - **CI 命令（本地 / CI）**：
 
 ```powershell
@@ -589,7 +636,7 @@ cd frontend
 npm ci
 npm run build        # vue-tsc --noEmit && vite build
 npx playwright install chrome   # 无系统 Chrome 时执行
-npm run test:e2e     # playwright test，四条链路
+npm run test:e2e     # playwright test，六条链路（flows.spec.ts 4 + chat_flow.spec.ts 2）
 ```
 
 ---
@@ -612,12 +659,18 @@ npm run test:e2e     # playwright test，四条链路
 
 1. **回环编排已服务端化但有边界**：H4 已把五步循环落到 `learning_loop.py` + `/learning/sessions/{id}/step`；前端按步触发单阶段 Agent（含实时 LLM 耗时），未做后台任务队列与断点重试；`inherit` 阶段逐段推进依赖 `advance` 调用，非推送式流。
 2. **知识结构库已建但仍有限**：`learner_knowledge` 已持久化 mastery/两层表述/历史并由全链路与验证写回；但 `source_graph` 只保留最近一次靶图，未做版本历史；表述更新不会自动让旧靶图失效。
-3. **真实 LLM 端到端未全自动回归**：258 条单测用 Fake LLM 覆盖；真实 DeepSeek 全链路（含「求导法则」`fully_valid=true` 复核）需消耗额度人工验证；真实模型可能仍出现 knowledge_class 误判，规范化只能纠偏不能保证语义最优。
+3. **真实 LLM 端到端未全自动回归**：292 条单测用 Fake LLM 覆盖；真实 DeepSeek 全链路（含「求导法则」`fully_valid=true` 复核）需消耗额度人工验证；真实模型可能仍出现 knowledge_class 误判，规范化只能纠偏不能保证语义最优。
 4. **知识点清洗为前缀规则表**：覆盖常见口语，非常规表达可能不彻底；知识/信息判别依赖 LLM 路由 label（`info`），规则层未做硬判。
 5. **工程枚举与《学习观》术语并存**：`knowledge_class`、`concept_only` 等为工程契约枚举；失败类型展示文案已统一采用《学习观》原词「记言待学」（枚举键 `rote_memory`）。
 6. **检索与向量能力未接入**：MCP `search_target_graphs` 为 PG ILIKE；Milvus 已随 compose 预置但未用于靶图/材料召回。
 7. **前端健壮性（阶段 I 已部分闭环）**：已删除旧 `LearningView.vue`/`PipelineView.vue` 并收敛路由；命名统一为 学诊工作台/AI 诊学助手/知识渐构/知识档案/调试视图；学诊工作台仅恢复横幅+三卡；知识渐构三区（60/40）且页面组件均 ≤300 行；AI 诊学助手全链路结果卡可凭 `target_graph_id` 两击进入知识渐构（仅 `fully_valid=true` 可点）；`vite.config.ts` 用 `manualChunks` 拆分 vendor（主入口 `index` gzip 2.55 kB，`vendor-element-plus` gzip 256.46 kB，`vendor` gzip 135.06 kB，低于 700 KB 目标）；`build` 已接入 `vue-tsc --noEmit`，Playwright 4 条 E2E 全绿；聊天流与事件流统一经 `JianggouParagraph`，Markdown 已接入 markdown-it + highlight.js（支持标题/列表/引用/行内代码/代码块高亮）。仍有限：E2E 的 LLM 重接口由 `page.route` 返回确定性响应（不消耗模型额度，真实 DeepSeek 端到端仍靠 `scripts/verify_frontend.py` 与人工复核）；Element Plus 仍为全量引入（仅拆分 chunk，未按需引入）。
 8. **生成与评审同源**：MaterialSmith 与 Critic 同用 DeepSeek，通过低温度 + 独立 prompt + 规则闸缓解同源偏见；429 固定退避未读取 `Retry-After`。
+9. **对话式链路的边界（功能 1）**：
+   - PDF 仅解析文字版（PyMuPDF 抽文本），扫描件/图片无 OCR，需用户转文字或直接粘贴文本；材料超 30000 字截断并给出提示，上传限制 15MB；
+   - 对话式循环在一次 SSE 请求内顺序推进到下一个边界（inherit / verify / done / error），`inherit` 仍按段落 `advance` 推进而非后台推送；
+   - Scout 与「自然语言选知识」依赖 LLM，异常或返回为空时回落启发式/规则解析（只保证不中断，不保证语义最优）；
+   - 会话状态存 `chat_sessions.flow_state`（DB 不可用时降级为仅内存流式返回，刷新后需重新导入）；每个待学知识会生成独立 `learning_sessions` 行，与 `/learning` 断点续学互通。
+10. **前端样式与兼容**：新主题通过 CSS 变量覆盖 Element Plus 主色，未做暗色模式；Agent 对话工作台卡片较多，长对话下依赖浏览器渲染性能，暂未做虚拟滚动。
 
 ---
 
@@ -662,8 +715,10 @@ npm run test:e2e     # playwright test，四条链路
 | 验证模型 | `backend/agents/examiner/*` |
 | 复诊回环 | `backend/agents/replanner/*` |
 | 编排 / 兜底 / 模型 | `backend/core/{orchestrator,retry,llm_factory,knowledge,memory,observability,learning_loop}.py` |
-| 统一入口 / 接口 | `backend/api/v1/{unified_chat,pipeline,learning,auth}.py`、`backend/api/router.py` |
+| 统一入口 / 接口 | `backend/api/v1/{unified_chat,pipeline,learning,auth}.py`、`backend/api/v1/chat_flow_api.py`（对话式学习链路）、`backend/api/router.py` |
+| 材料解析 / 候选抽取 / 对话流程 | `backend/core/material_parser.py`（md/txt/pdf + 粘贴文本）、`backend/agents/scout/*`（知识/信息与模型类型候选）、`backend/core/chat_flow.py`（flow_state 与 `iter_flow` 五步循环） |
 | 数据与迁移 | `backend/db/{migrations,pipeline_store,chat_store,learning_store,seed}.py`、`scripts/init_db.sql` |
 | MCP | `backend/mcp/{graph_search_server,rule_check_server,client}.py` |
 | 前端 | `frontend/src/{api,stores,router,utils,views,components}/`（渐构段落 `utils/jianggou.ts`、Markdown 渲染 `utils/markdown.ts`（markdown-it + highlight.js）、可嵌入靶图画布 `components/TargetGraphCanvas.vue`、三区子组件 `components/learning/{LearningTopBar,StepActionCard,RightTabsPanel,MaterialsPanel,LoopTimeline,SessionEventStream}.vue`、事件流纯函数 `utils/learningEvents.ts`、会话 store `stores/learning.ts`、学诊工作台/AI 诊学助手/知识渐构/知识档案/教师调试视图） |
-| 测试与联调 | `tests/`（34 个文件）、`scripts/verify_frontend.py`、`frontend/e2e/flows.spec.ts`（Playwright 四条链路）、`frontend/playwright.config.ts`、`docs/页面接口对照表.md` |
+| 前端对话工作台与学观主题 | `frontend/src/views/chat/UnifiedChatView.vue`、`components/chat/{ChatSidePanel,KnowledgeCandidatesCard,GraphCard,DiagnosisCard,MaterialsCard,CoachStageCard,VerifyCard,VerifyResultCard,ReplanCard}.vue`、`utils/xuexi.ts`（五步/七项诊断/失败类型/泛化度文案）、`styles/theme.css`（学观色标与主色变量） |
+| 测试与联调 | `tests/`（38 个文件，含 conftest 与 37 个测试文件）、`scripts/verify_frontend.py`、`frontend/e2e/flows.spec.ts`（Playwright 四条主链路）、`frontend/e2e/chat_flow.spec.ts`（对话式学习链路两条）、`frontend/playwright.config.ts`、`docs/页面接口对照表.md` |

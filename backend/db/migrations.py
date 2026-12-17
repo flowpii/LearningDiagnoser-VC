@@ -115,6 +115,10 @@ _MIGRATIONS: list[tuple[str, str]] = [
         "CREATE INDEX IF NOT EXISTS idx_learning_sessions_user "
         "ON learning_sessions (tenant_id, user_id, updated_at DESC)",
     ),
+    (
+        "chat_sessions.flow_state",
+        "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS flow_state JSONB",
+    ),
 ]
 
 

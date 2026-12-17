@@ -147,6 +147,55 @@ async def list_chat_messages(
     return items
 
 
+async def get_chat_flow_state(db: AsyncSession, thread_id: str) -> dict[str, Any] | None:
+    """读取对话式学习链路状态（chat_sessions.flow_state）；无记录或为空返回 None。"""
+    row = (
+        await db.execute(
+            text("SELECT flow_state FROM chat_sessions WHERE thread_id = :thread_id"),
+            {"thread_id": thread_id},
+        )
+    ).fetchone()
+    if row is None or row.flow_state is None:
+        return None
+    state = row.flow_state
+    if isinstance(state, str):
+        try:
+            state = json.loads(state)
+        except json.JSONDecodeError:
+            return None
+    return state if isinstance(state, dict) else None
+
+
+async def save_chat_flow_state(
+    db: AsyncSession,
+    *,
+    thread_id: str,
+    session_id: str,
+    flow_state: dict[str, Any],
+    tenant_id: str = "tenant_default",
+    user_id: str | None = None,
+) -> None:
+    """UPSERT 对话式学习链路状态（会话不存在时补建一行，不覆盖摘要/轮数）。"""
+    await db.execute(
+        text(
+            "INSERT INTO chat_sessions "
+            "(tenant_id, user_id, session_id, thread_id, flow_state) "
+            "VALUES (:tenant_id, CAST(:user_id AS UUID), :session_id, :thread_id, "
+            " CAST(:flow_state AS JSONB)) "
+            "ON CONFLICT (thread_id) DO UPDATE "
+            "SET flow_state = EXCLUDED.flow_state, updated_at = NOW()"
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "session_id": session_id,
+            "thread_id": thread_id,
+            "flow_state": json.dumps(flow_state or {}, ensure_ascii=False, default=str),
+        },
+    )
+    logger.info("chat_store.flow_state_saved", thread_id=thread_id)
+
+
 async def get_chat_session(db: AsyncSession, thread_id: str) -> dict[str, Any] | None:
     """按 thread_id 读取会话元数据（摘要 / 轮数 / 最近路由 label）。"""
     row = (

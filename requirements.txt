@@ -31,6 +31,7 @@ httpx==0.28.1
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
+pymupdf==1.24.14          # 学习材料 PDF 解析（md/txt 走纯文本解码）
 
 # ===== 测试 =====
 pytest==8.3.4

@@ -112,6 +112,7 @@ def test_label_to_mode_mapping():
         "review": "guidance",
         "info": "guidance",
         "clarify": "clarify",
+        "extract_knowledge": "flow",
     }
 
 
