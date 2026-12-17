@@ -38,6 +38,7 @@ _AGENT_MODEL_ROUTING: dict[str, str] = {
     "diagnostician": "deepseek-chat",   # 学况诊断（Diagnostician）
     "examiner": "deepseek-chat",       # 验证出题与评分（Examiner）
     "replanner": "deepseek-chat",      # 复诊失败归类（Replanner）
+    "scout": "deepseek-chat",           # 材料待学知识抽取（Scout）
 }
 
 # 模型标识符 → DeepSeek API 实际接受的 model 名称

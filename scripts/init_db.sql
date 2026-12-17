@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     summary         TEXT,                           -- 摘要压缩后的学习画像摘要
     turn_count      INT NOT NULL DEFAULT 0,
     last_label      VARCHAR(32),                    -- 最近一轮的路由 label
+    flow_state      JSONB,                          -- 对话式学习链路状态（材料/候选待学知识/队列）
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

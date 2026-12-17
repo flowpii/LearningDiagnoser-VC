@@ -15,16 +15,36 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from backend.agents.architect.graph import run_architect
 from backend.agents.chat_memory.graph import load_chat_history, record_chat_turn
+from backend.api.v1.chat_flow_api import (
+    load_flow,
+    load_learning_state,
+    material_summary,
+    pending_flow_payload,
+    persist_flow,
+    stream_confirm_and_start,
+    stream_learning_action,
+    stream_material_analysis,
+    stream_selection_only,
+)
+from backend.core.chat_flow import (
+    apply_material,
+    flow_snapshot,
+    interpret_selection_reply,
+    normalize_flow,
+    reset_flow_for_new_material,
+)
+from backend.core.exceptions import InvalidInputError
 from backend.core.knowledge import extract_knowledge
 from backend.core.llm_factory import get_llm
 from backend.core.logger import get_logger
+from backend.core.material_parser import parse_material_bytes, parse_material_text
 from backend.core.memory import build_thread_id, msg_text
 from backend.core.observability import turn_trace
 from backend.core.orchestrator import iter_pipeline
@@ -44,6 +64,8 @@ _LABEL_DISPLAY = {
     "review": "语义评审",
     "info": "信息（记忆流程）",
     "clarify": "意图澄清",
+    "extract_knowledge": "材料分析 · 确定待学知识",
+    "learning_flow": "对话式五步循环",
 }
 
 # ── 非直达意图的引导消息（materials / review 需要已有靶图或材料）──
@@ -111,33 +133,38 @@ _CAPABILITY_RE = re.compile(
 _REPLY_HELLO = (
     "您好！我是学诊 LearningDiagnoser 学习诊断助手。\n\n"
     "我可以帮您：\n"
-    "- **拆解靶图**：输入一个待学知识点，我会拆出「输入判别 / 输出判别 / 联结」三件套靶图\n"
-    "- **配齐材料**：按固定材料类型枚举配齐正负例、对比例组、因素材料与验证材料\n"
-    "- **语义评审**：六维打分（对齐 / 因果 / 对比 / 抽象 / 反记言 / 测未见）判断整套材料是否可交付\n\n"
-    "直接告诉我您想学的知识点，我会自动完成全链路。\n"
-    "请问有什么可以帮到您？"
+    "- **导入材料定知识**：上传 `.md / .pdf / .txt` 或粘贴教材、书籍片段，我会区分知识/信息，"
+    "并和你确认需要构建哪些待学知识\n"
+    "- **完整五步循环**：描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型（不达标则复诊回环）\n"
+    "- **渐构靶图与材料**：输入一个待学知识点，我会拆出输入判别 / 输出判别 / 联结三件套靶图，"
+    "并配齐上料、下料、正负例、对比例组、因素/关系/性质材料与验证材料\n\n"
+    "直接告诉我您想学的知识点，或上传/粘贴一份学习材料，我会带您走完整个学习链路。"
 )
 _REPLY_THANKS = (
     "不客气，很高兴能帮到您！\n\n"
-    "如果还有其他想学的知识点，随时告诉我，我随时在线。"
+    "如果还有其他想学的知识点或想导入的材料，随时告诉我，我随时在线。"
 )
 _REPLY_BYE = (
     "再见！希望今天的学习对您有所帮助，期待下次与您交流。\n\n"
     "祝您学习顺利！"
 )
 _REPLY_IDENTITY = (
-    "我是 **学诊 LearningDiagnoser**，一个基于《学习观》的多智能体学习诊断助手。\n\n"
-    "我由三个角色 Agent 协同构成：\n"
+    "我是 **学诊 LearningDiagnoser**，一个基于《学习观》第 34 章「渐构靶图」的多智能体学习诊断助手。\n\n"
+    "我按五步循环协同工作：\n"
+    "- **Scout**：阅读你导入的材料，区分知识/信息，列出待学知识候选与你确认\n"
     "- **Architect**：把待学知识拆成三件套渐构靶图\n"
-    "- **MaterialSmith**：按固定九类材料枚举槽位配齐整套材料\n"
-    "- **Critic**：六维语义评审（C1–C6）决定整套是否可交付\n\n"
+    "- **Diagnostician**：按七项诊断评估学况\n"
+    "- **MaterialSmith / Critic**：按九类材料槽位配齐材料并六维评审\n"
+    "- **Coach / Examiner / Replanner**：带着材料继承模型、用未见情况验证、失败归因复诊\n\n"
     "有什么可以帮到您吗？"
 )
 _REPLY_CAPABILITY = (
     "我能为您提供以下功能：\n\n"
-    "- **学诊全链路**（默认）：输入一个待学知识点 → 拆靶图 → 配材料 → 语义评审，一次完成\n"
-    "- **只拆靶图**：说「只帮我拆靶图」→ 只跑 Architect 输出渐构靶图\n"
-    "- **生成材料 / 语义评审**：需要先有靶图或材料，请走全链路接口 /api/v1/pipeline/run\n\n"
+    "- **导入学习材料**：上传 md/pdf/txt 或粘贴教材、书籍内容 → 分析待学知识 → 对话确认要构建哪些知识 → 生成学习材料\n"
+    "- **对话式完整学习链路**：确认知识后，我按「描述知识 → 评估学况 → 制定材料 → 继承模型 → 验证模型」逐步推进，"
+    "每步都有卡片可交互（确认知识、推进继承、提交验证答案、复诊回环）\n"
+    "- **学诊全链路**（默认）：直接输入一个待学知识点 → 拆靶图 → 配材料 → 语义评审，一次完成\n"
+    "- **只拆靶图**：说「只帮我拆靶图」→ 只跑 Architect 输出渐构靶图\n\n"
     "直接告诉我您的需求，我会自动路由到最合适的 Agent。"
 )
 
@@ -172,6 +199,7 @@ _ROUTE_PROMPT = """判断用户需求应路由到学诊系统的哪个功能。
 可选功能：
 - full_pipeline : 用户给出一个待学知识点，希望完成「拆靶图 → 配材料 → 语义评审」全链路
 - build_graph   : 用户明确只要求拆出渐构靶图，不需要材料
+- extract_knowledge : 用户消息是一段学习材料正文（教材/讲义/书籍摘录），希望先分析其中有哪些待学知识
 - materials     : 用户只要求生成学习材料（需要已有靶图，统一入口不直接执行）
 - review        : 用户只要求对材料做语义评审（需要已有材料，统一入口不直接执行）
 - info          : 用户输入的是信息（要记忆的事实、新闻、数据、已发生的具体事件），应走记忆流程而非渐构靶图
@@ -190,6 +218,7 @@ _LABEL_TO_MODE: dict[str, str] = {
     "review": "guidance",
     "info": "guidance",
     "clarify": "clarify",
+    "extract_knowledge": "flow",
 }
 _VALID_LABELS = frozenset(_LABEL_TO_MODE.keys())
 
@@ -292,7 +321,13 @@ async def _llm_route(
 # ── SSE 分发（C2）──────────────────────────────────────────────
 class UnifiedChatRequest(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128, description="会话 ID")
-    message: str = Field(..., min_length=1, max_length=2000, description="用户输入")
+    message: str = Field(..., min_length=1, max_length=60000, description="用户输入（可含粘贴材料）")
+    action: str | None = Field(
+        None,
+        max_length=32,
+        description="结构化动作：ingest_material / extract_knowledge / confirm_knowledge / advance_inherit / submit_answers / continue_learning / reset_flow",
+    )
+    payload: dict[str, Any] | None = Field(None, description="动作载荷（选中的候选 id、答案、材料文本等）")
 
 
 def _sse(data: dict) -> dict:
@@ -513,6 +548,207 @@ async def _stream_build_graph(
         yield _sse({"type": "error", "message": "靶图拆解异常，请稍后重试"})
 
 
+def _material_from_request(req: UnifiedChatRequest, flow: dict[str, Any]) -> dict[str, Any] | None:
+    """从动作载荷 / 已存材料 / 长消息确定本次要分析的材料（解析后的材料字典）。"""
+    payload = req.payload or {}
+    msg = req.message.strip()
+    if payload.get("text"):
+        return parse_material_text(
+            str(payload["text"]),
+            title=str(payload.get("title") or "粘贴材料"),
+            kind="paste",
+        )
+    if req.action == "ingest_material" and len(msg) >= 60:
+        return parse_material_text(
+            msg, title=str(payload.get("title") or "对话输入材料"), kind="paste"
+        )
+    if len(msg) >= 240:
+        return parse_material_text(
+            msg, title=str(payload.get("title") or "对话输入材料"), kind="paste"
+        )
+    stored = flow.get("material")
+    if isinstance(stored, dict) and stored.get("text"):
+        return {**stored, "text": str(stored.get("text") or "")}
+    return None
+
+
+async def _flow_branch_gen(
+    req: UnifiedChatRequest,
+    current_user: dict,
+    flow: dict[str, Any],
+    turn: dict[str, Any],
+    kind: str,
+    extra: dict[str, Any] | None = None,
+):
+    """对话式学习链路分支：统一产出业务事件字典（由外层包成 SSE）。"""
+    extra = extra or {}
+    payload = req.payload or {}
+
+    if kind == "reset":
+        flow2 = reset_flow_for_new_material(flow)
+        await persist_flow(current_user, req.session_id, flow2)
+        yield {
+            "type": "routing_decision",
+            "label": "reset_flow",
+            "display": "重置材料与选择",
+            "confidence": 1.0,
+            "reason": "用户请求重置当前材料与待学知识选择",
+            "execution_mode": "flow",
+        }
+        msg = "已重置当前材料与待学知识选择。请重新上传/粘贴材料，或直接告诉我你想学的知识点。"
+        yield {"type": "token", "content": msg}
+        yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow2)}
+        turn["summary"] = msg
+        turn["label"] = "reset_flow"
+        return
+
+    if kind == "material":
+        material = _material_from_request(req, flow)
+        if material is None:
+            msg = (
+                "还没有可分析的材料：请先点击「导入材料」上传 .md / .pdf / .txt，"
+                "或直接在输入框粘贴教材/书籍文本，再让我分析其中的待学知识。"
+            )
+            yield {
+                "type": "routing_decision",
+                "label": "extract_knowledge",
+                "display": "材料分析 · 确定待学知识",
+                "confidence": 1.0,
+                "reason": "未找到可用材料",
+                "execution_mode": "flow",
+            }
+            yield {"type": "guidance", "message": msg, "action_label": "", "action_url": ""}
+            turn["summary"] = msg
+            turn["label"] = "extract_knowledge"
+            return
+        async for ev in stream_material_analysis(
+            current_user,
+            req.session_id,
+            material,
+            turn,
+            flow=flow,
+            source="upload" if material.get("filename") else "paste",
+        ):
+            yield ev
+        return
+
+    if kind == "confirm":
+        selected = extra.get("selected", payload.get("selected"))
+        if not isinstance(selected, list):
+            selected = None
+        custom = extra.get("custom", payload.get("custom") or [])
+        if isinstance(custom, str):
+            custom = [custom]
+        async for ev in stream_confirm_and_start(
+            current_user,
+            req.session_id,
+            flow,
+            selected_ids=selected,
+            custom=list(custom),
+            turn=turn,
+        ):
+            yield ev
+        return
+
+    if kind == "select":
+        async for ev in stream_selection_only(
+            current_user,
+            req.session_id,
+            flow,
+            selected_ids=list(extra.get("selected_ids") or flow.get("selected") or []),
+            custom=list(extra.get("custom") or []),
+            reply=str(extra.get("reply") or ""),
+            turn=turn,
+        ):
+            yield ev
+        return
+
+    if kind == "cancel_select":
+        flow2 = normalize_flow(flow)
+        flow2["selected"] = []
+        await persist_flow(current_user, req.session_id, flow2)
+        msg = str(extra.get("reply") or "已取消选择。你可以重新勾选待学知识，或上传新材料。")
+        yield {
+            "type": "routing_decision",
+            "label": "select_knowledge",
+            "display": "取消待学知识选择",
+            "confidence": 1.0,
+            "reason": "用户取消了本次待学知识选择",
+            "execution_mode": "flow",
+        }
+        yield {"type": "token", "content": msg}
+        yield {
+            "type": "knowledge_candidates",
+            "candidates": [{**c, "selected": False} for c in flow2.get("candidates") or []],
+            "material": material_summary(flow2.get("material") or {}),
+            "status": "update",
+        }
+        yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow2)}
+        turn["summary"] = msg
+        turn["label"] = "select_knowledge"
+        return
+
+    if kind == "learn_action":
+        act = str(extra.get("action") or "continue_learning")
+        act = "continue" if act == "continue_learning" else act
+        answers = extra.get("answers", payload.get("answers"))
+        if not isinstance(answers, dict):
+            answers = None
+        if act == "submit_answers" and not answers:
+            msg = "请先在验证卡片中填写答案再提交（写下你的推测过程，而不是复述讲解）。"
+            yield {
+                "type": "routing_decision",
+                "label": "learning_flow",
+                "display": "对话式五步循环",
+                "confidence": 1.0,
+                "reason": "提交答案缺少 answers",
+                "execution_mode": "flow",
+            }
+            yield {"type": "token", "content": msg}
+            yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow)}
+            turn["summary"] = msg
+            turn["label"] = "learning_flow"
+            return
+        yield {
+            "type": "routing_decision",
+            "label": "learning_flow",
+            "display": "对话式五步循环",
+            "confidence": 1.0,
+            "reason": f"推进「{flow.get('current') or ''}」的五步循环（{act}）",
+            "execution_mode": "flow",
+        }
+        async for ev in stream_learning_action(
+            current_user, req.session_id, flow, action=act, answers=answers, turn=turn
+        ):
+            yield ev
+        return
+
+    if kind == "learn_text":
+        lid = str(flow.get("learning_session_id") or "")
+        state = await load_learning_state(current_user, lid) if lid else None
+        if state and state.get("stage") == "verify":
+            msg = "当前在「验证模型」阶段：请在验证卡片中写下答案并点「提交答案并判分」。"
+            yield {"type": "token", "content": msg}
+            yield {"type": "flow_snapshot", "snapshot": flow_snapshot(flow, state)}
+            turn["summary"] = msg
+            turn["label"] = "learning_flow"
+            return
+        act = "advance_inherit" if state and state.get("stage") == "inherit" else "continue"
+        yield {
+            "type": "routing_decision",
+            "label": "learning_flow",
+            "display": "对话式五步循环",
+            "confidence": 1.0,
+            "reason": f"按对话继续推进「{flow.get('current') or ''}」的五步循环",
+            "execution_mode": "flow",
+        }
+        async for ev in stream_learning_action(
+            current_user, req.session_id, flow, action=act, answers=None, turn=turn
+        ):
+            yield ev
+        return
+
+
 @router.post("/stream")
 async def unified_chat_stream(
     req: UnifiedChatRequest,
@@ -520,9 +756,11 @@ async def unified_chat_stream(
 ):
     """统一 AI 助手流式接口（SSE，学诊版）。
 
-    流程：规则前置拦截（零 Token）→ LLM 路由 → routing_decision 事件 → 按 label 分发：
+    流程：规则前置拦截（零 Token）→ 多轮记忆 → 对话式学习链路（显式动作 / 材料长文本 / 待确认选择 /
+    学习推进）→ 否则 LLM 意图路由 → 按 label 分发：
       - full_pipeline     → pipeline_plan + progress + result（落库）
       - build_graph       → progress + result（只跑 Architect）
+      - extract_knowledge → material + knowledge_candidates（材料分析定知识）
       - materials / review → guidance（引导到 /api/v1/pipeline/run）
       - clarify           → guidance 追问
     """
@@ -534,7 +772,7 @@ async def unified_chat_stream(
             user_id=str(current_user.get("user_id") or "") or None,
             session_id=req.session_id,
             tags=["chat", "stream"],
-            input={"message": req.message},
+            input={"message": req.message[:2000]},
         )
         with trace:
             # ── Step 0：规则前置拦截（五类社交/元场景，零 Token）──
@@ -572,6 +810,71 @@ async def unified_chat_stream(
                     }
                 )
 
+            # ── Step 0.8：对话式学习链路（材料 → 待学知识确认 → 五步循环）──
+            uid = str(current_user.get("user_id") or "")
+            tid = current_user.get("tenant_id") or "tenant_default"
+            flow = await load_flow(uid, tid, req.session_id)
+            action = str(req.action or "").strip()
+            msg = req.message.strip()
+            branch_kind: str | None = None
+            branch_extra: dict[str, Any] = {}
+            if action == "reset_flow":
+                branch_kind = "reset"
+            elif action in ("ingest_material", "extract_knowledge"):
+                branch_kind = "material"
+            elif action == "confirm_knowledge":
+                branch_kind = "confirm"
+            elif action in ("advance_inherit", "submit_answers", "continue_learning"):
+                branch_kind = "learn_action"
+                branch_extra = {"action": action}
+            elif len(msg) >= 240:
+                branch_kind = "material"
+            elif flow.get("phase") == "selecting" and flow.get("candidates"):
+                with trace.span("selection_interpret"):
+                    directive = await interpret_selection_reply(req.message, flow)
+                d_action = str(directive.get("action") or "chat")
+                if d_action == "confirm":
+                    branch_kind = "confirm"
+                    branch_extra = {
+                        "selected": directive.get("selected_ids") or None,
+                        "custom": directive.get("custom") or [],
+                    }
+                elif d_action == "select":
+                    branch_kind = "select"
+                    branch_extra = {
+                        "selected_ids": directive.get("selected_ids") or flow.get("selected") or [],
+                        "custom": directive.get("custom") or [],
+                        "reply": directive.get("reply") or "",
+                    }
+                elif d_action == "cancel":
+                    branch_kind = "cancel_select"
+                    branch_extra = {"reply": directive.get("reply") or ""}
+            elif flow.get("phase") == "learning" and flow.get("current") and any(
+                w in msg for w in ("下一步", "下一阶段", "继续", "完成本段", "推进")
+            ):
+                branch_kind = "learn_text"
+
+            if branch_kind is not None:
+                turn: dict[str, Any] = {"summary": "", "fully_valid": None, "label": "flow"}
+                with trace.span("flow"):
+                    async for event in _flow_branch_gen(
+                        req, current_user, flow, turn, branch_kind, branch_extra
+                    ):
+                        yield _sse(event)
+                label = str(turn.get("label") or "flow")
+                await _record_turn(
+                    current_user,
+                    req,
+                    label=label,
+                    assistant_message=turn.get("summary") or f"[{label}] 已处理",
+                )
+                trace.update(
+                    output={"label": label, "summary": (turn.get("summary") or "")[:500]},
+                    metadata={"label": label},
+                )
+                yield _sse({"type": "done"})
+                return
+
             # ── Step 1：LLM 意图路由（带多轮上下文）──
             with trace.span("routing"):
                 decision = await _llm_route(
@@ -591,7 +894,7 @@ async def unified_chat_stream(
             )
 
             # ── Step 3：按 label 分发（turn 收集本轮摘要与质量信号）──
-            turn: dict[str, Any] = {"summary": "", "fully_valid": None}
+            turn = {"summary": "", "fully_valid": None}
             if decision.label == "full_pipeline":
                 with trace.span("pipeline"):
                     async for event in _stream_pipeline(req, current_user, turn):
@@ -600,6 +903,12 @@ async def unified_chat_stream(
                 with trace.span("build_graph"):
                     async for event in _stream_build_graph(req, turn):
                         yield event
+            elif decision.label == "extract_knowledge":
+                with trace.span("flow"):
+                    async for event in _flow_branch_gen(
+                        req, current_user, flow, turn, "material", {}
+                    ):
+                        yield _sse(event)
             elif decision.label in _GUIDANCE:
                 guidance = _GUIDANCE[decision.label]
                 turn["summary"] = guidance["message"]
@@ -614,7 +923,7 @@ async def unified_chat_stream(
             else:  # clarify
                 clarify_msg = (
                     "您的问题我还不太确定应该用哪个功能来帮您，能否描述得更具体一些？"
-                    "例如：您想学哪个知识点？或者是否只想拆解靶图？"
+                    "例如：您想学哪个知识点？或者是否只想拆解靶图？也可以直接上传/粘贴一份学习材料让我分析。"
                 )
                 turn["summary"] = clarify_msg
                 yield _sse(
@@ -652,6 +961,46 @@ async def unified_chat_stream(
             yield _sse({"type": "done"})
 
     return EventSourceResponse(event_generator())
+
+
+@router.post("/materials/upload")
+async def upload_material(
+    session_id: str = Form(..., min_length=1, max_length=128),
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
+):
+    """上传学习材料（.md / .pdf / .txt）：解析后写入会话 flow_state，返回材料摘要。"""
+    data = await file.read()
+    try:
+        material = parse_material_bytes(file.filename or "", data)
+    except InvalidInputError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    uid = str(current_user.get("user_id") or "")
+    tid = current_user.get("tenant_id") or "tenant_default"
+    flow = await load_flow(uid, tid, session_id)
+    flow = apply_material(flow, material)
+    await persist_flow(current_user, session_id, flow)
+    return {
+        "session_id": session_id,
+        "material": material_summary(material),
+        "learner_id": current_user.get("user_id"),
+    }
+
+
+@router.get("/flow/{session_id}")
+async def get_chat_flow(
+    session_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """恢复对话式学习链路状态（材料摘要 / 候选待学知识 / 待推进的边界卡片）。"""
+    uid = str(current_user.get("user_id") or "")
+    tid = current_user.get("tenant_id") or "tenant_default"
+    flow = await load_flow(uid, tid, session_id)
+    state = None
+    lid = str(flow.get("learning_session_id") or "")
+    if lid:
+        state = await load_learning_state(current_user, lid)
+    return {**pending_flow_payload(flow, state), "session_id": session_id}
 
 
 @router.get("/history/{session_id}")

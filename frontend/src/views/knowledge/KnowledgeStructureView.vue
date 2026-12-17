@@ -1,10 +1,20 @@
 <template>
-  <div>
-    <h2>知识档案</h2>
-    <p class="desc">
-      跨会话记录学习者的知识档案：每一条知识拆到子模型，记录 mastery（掌握程度，仅由验证结果写回，
-      未验证不当作学会）、系统初稿与学习者表述两层，以及历次验证历史。
-    </p>
+  <div class="knowledge-page">
+    <div class="ks-head">
+      <div>
+        <div class="ld-eyebrow">KNOWLEDGE ARCHIVE</div>
+        <h2>知识档案</h2>
+        <p class="desc">
+          跨会话记录学习者的知识结构：每条知识拆到子模型，记录 mastery（掌握程度，仅由验证结果写回，
+          未验证不当作学会）、系统初稿与学习者表述两层，以及历次验证历史。
+        </p>
+      </div>
+      <div class="ks-legend">
+        <span class="ld-chip upper">判别模型 / 联结模型</span>
+        <span class="ld-chip knowledge">泛化达标 ≥ 60%</span>
+        <span class="ld-chip custom">未验证不写 mastery</span>
+      </div>
+    </div>
 
     <div class="toolbar">
       <el-button :loading="loading" @click="load">刷新</el-button>
@@ -195,10 +205,30 @@ onMounted(load)
 </script>
 
 <style scoped>
+.ks-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ks-head h2 {
+  margin: 2px 0 4px;
+  font-size: 22px;
+  color: var(--ld-ink);
+}
+.ks-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .desc {
-  color: #606266;
+  color: var(--ld-muted);
   line-height: 1.7;
   margin-bottom: 12px;
+  font-size: 13px;
+  max-width: 760px;
 }
 .toolbar {
   display: flex;
@@ -208,6 +238,10 @@ onMounted(load)
 }
 .block {
   margin-bottom: 16px;
+  transition: box-shadow 0.18s ease;
+}
+.block:hover {
+  box-shadow: var(--ld-shadow-hover);
 }
 .group-head {
   display: flex;
